@@ -106,24 +106,27 @@ export function Encabezado({
     acciones,
     migas,
     volver,
+    accionesAbajo,
 }: {
     titulo: ReactNode;
     bajada?: ReactNode;
     acciones?: ReactNode;
     migas?: { label: string; href?: string }[];
     volver?: string;
+    /** En el Figma algunas pantallas alinean las acciones abajo de la fila del título y otras al centro. */
+    accionesAbajo?: boolean;
 }) {
     return (
         <div className="pt-8">
             {migas && (
-                <nav className="mb-4 flex items-center gap-2 text-[13px] leading-[17px] text-tinta-2">
+                <nav className="mb-3 flex items-center gap-2 text-[13px] leading-[17px] text-tinta-2">
                     {migas.map((m, i) => (
                         <span key={i} className="flex items-center gap-2">
                             {i > 0 && <span className="text-tinta-3">/</span>}
                             {m.href ? (
                                 <Link
                                     href={m.href}
-                                    className="hover:text-tinta"
+                                    className="font-medium hover:text-tinta"
                                 >
                                     {m.label}
                                 </Link>
@@ -136,13 +139,13 @@ export function Encabezado({
                     ))}
                 </nav>
             )}
-            <div className="flex items-start justify-between gap-6">
-                <div className="flex items-start gap-4">
+            <div className="flex items-center justify-between gap-6">
+                <div className="flex items-center gap-4">
                     {volver && (
                         <Link
                             href={volver}
                             aria-label="Volver"
-                            className="mt-0.5 inline-flex size-10 items-center justify-center rounded-lg border border-linea bg-white text-tinta hover:bg-cabecera"
+                            className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-linea bg-white text-tinta hover:bg-cabecera"
                         >
                             <Icono nombre="chevron-izquierda" size={20} />
                         </Link>
@@ -152,14 +155,24 @@ export function Encabezado({
                             {titulo}
                         </h1>
                         {bajada && (
-                            <p className="mt-1 text-[14px] leading-[18px] text-balance text-tinta-2">
+                            <p
+                                className={cn(
+                                    'text-[14px] leading-[18px] text-balance text-tinta-2',
+                                    migas || volver ? 'mt-0.5' : 'mt-1',
+                                )}
+                            >
                                 {bajada}
                             </p>
                         )}
                     </div>
                 </div>
                 {acciones && (
-                    <div className="flex min-h-[58px] shrink-0 items-center gap-3">
+                    <div
+                        className={cn(
+                            'flex shrink-0 items-center gap-3',
+                            accionesAbajo && 'self-end',
+                        )}
+                    >
                         {acciones}
                     </div>
                 )}
@@ -195,7 +208,7 @@ export function Solapas({
                     href={s.href}
                     preserveScroll
                     className={cn(
-                        'flex h-[35px] items-start gap-2 border-b-2 px-1 pt-1 text-[14px] leading-[17px] transition-colors',
+                        'flex h-[35px] items-start gap-2 border-b-2 px-1 pt-1 text-[14px] leading-[normal] transition-colors',
                         s.activa
                             ? 'border-verde font-semibold text-verde-texto'
                             : 'border-transparent font-medium text-tinta-2 hover:text-tinta',
@@ -205,7 +218,7 @@ export function Solapas({
                     {s.total !== undefined && (
                         <span
                             className={cn(
-                                'rounded-full px-[7px] py-px text-[12px] leading-[15px] font-semibold',
+                                'rounded-full px-[7px] py-px text-[12px] leading-[normal] font-semibold',
                                 s.activa
                                     ? 'bg-verde-50 text-verde-texto'
                                     : 'bg-gris text-tinta-2',
@@ -244,11 +257,13 @@ export function TarjetaTitulo({
     bajada,
     acciones,
     sinRelleno,
+    accionesArriba,
 }: {
     titulo: ReactNode;
     bajada?: ReactNode;
     acciones?: ReactNode;
     sinRelleno?: boolean;
+    accionesArriba?: boolean;
 }) {
     return (
         <div
@@ -268,7 +283,12 @@ export function TarjetaTitulo({
                 )}
             </div>
             {acciones && (
-                <div className="flex shrink-0 items-center gap-3">
+                <div
+                    className={cn(
+                        'flex shrink-0 items-center gap-3',
+                        accionesArriba && 'self-start',
+                    )}
+                >
                     {acciones}
                 </div>
             )}
@@ -488,7 +508,7 @@ export function Chip({
     return (
         <span
             className={cn(
-                'inline-flex h-9 min-w-10 shrink-0 items-center justify-center rounded-lg px-1.5 text-[12px] leading-4 font-bold',
+                'inline-flex h-9 min-w-11 shrink-0 items-center justify-center rounded-lg px-1 text-[13px] leading-[17px] font-bold',
                 COLOR_CATEGORIA[categoria],
                 className,
             )}
@@ -584,7 +604,7 @@ export function Interruptor({
             aria-checked={activo}
             disabled={disabled}
             onClick={() => onChange?.(!activo)}
-            className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-tinta disabled:cursor-default"
+            className="inline-flex cursor-pointer items-center gap-2.5 align-top text-[14px] leading-[18px] text-grafito disabled:cursor-default"
         >
             <span
                 className={cn(
@@ -608,20 +628,29 @@ export function Segmento<T extends string>({
     valor,
     opciones,
     onChange,
+    grande = false,
 }: {
     valor: T;
     opciones: { valor: T; label: string }[];
     onChange: (v: T) => void;
+    /** 54 px de alto, para ir junto a campos de 48 px (filtros del Reporte). */
+    grande?: boolean;
 }) {
     return (
-        <div className="inline-flex h-10 items-center gap-0.5 rounded-lg bg-gris px-[3px]">
+        <div
+            className={cn(
+                'inline-flex items-center gap-0.5 rounded-lg bg-gris px-[3px]',
+                grande ? 'h-[54px]' : 'h-10',
+            )}
+        >
             {opciones.map((o) => (
                 <button
                     key={o.valor}
                     type="button"
                     onClick={() => onChange(o.valor)}
                     className={cn(
-                        'h-7 cursor-pointer rounded-md px-[18px] text-[13px] leading-4 font-medium transition-colors',
+                        'cursor-pointer rounded-md px-[18px] text-[13px] leading-[normal] font-medium transition-colors',
+                        grande ? 'h-[42px]' : 'h-7',
                         o.valor === valor
                             ? 'bg-white font-semibold text-tinta shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                             : 'text-tinta-2 hover:text-tinta',
@@ -755,11 +784,13 @@ export function FechaFiltro({
     etiqueta,
     valor,
     onChange,
+    icono = 'calendario',
     className,
 }: {
     etiqueta: string;
     valor: string;
     onChange: (v: string) => void;
+    icono?: NombreIcono;
     className?: string;
 }) {
     return (
@@ -780,7 +811,7 @@ export function FechaFiltro({
                 )}
             />
             <Icono
-                nombre="calendario"
+                nombre={icono}
                 size={16}
                 className="pointer-events-none shrink-0 text-tinta-2"
             />
@@ -862,7 +893,16 @@ export function Confirmar({
 }
 
 /** Número en negrita con su unidad en gris: "14 cajones". */
-export function Cifra({ valor, unidad }: { valor: number; unidad?: string }) {
+/** `guion`: color del «—» cuando no hay cantidad (el Figma lo usa gris en unas tablas y negro en otras). */
+export function Cifra({
+    valor,
+    unidad,
+    guion = 'text-tinta-3',
+}: {
+    valor: number;
+    unidad?: string;
+    guion?: string;
+}) {
     return valor ? (
         <span className="whitespace-nowrap">
             <span className="font-semibold text-tinta">
@@ -871,7 +911,7 @@ export function Cifra({ valor, unidad }: { valor: number; unidad?: string }) {
             {unidad && <span className="ml-1.5 text-tinta-2">{unidad}</span>}
         </span>
     ) : (
-        <span className="font-semibold text-tinta-3">—</span>
+        <span className={cn('font-semibold', guion)}>—</span>
     );
 }
 

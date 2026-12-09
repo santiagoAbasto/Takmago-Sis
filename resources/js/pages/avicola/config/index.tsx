@@ -89,30 +89,30 @@ export default function ConfigIndex({ resumen: r }: { resumen: Resumen }) {
                 titulo="Configuración"
                 bajada="Administrá usuarios, roles, productos, clientes y depósitos del sistema. Podés dar de alta, editar o dar de baja cada uno."
             />
-            <div className="mt-6 grid grid-cols-4 items-start gap-4">
+            <div className="mt-6 grid grid-cols-4 items-start gap-6">
                 {secciones
                     .filter((s) => auth.user.permisos[s.clave] !== 'ninguno')
                     .map((s) => (
                         <Tarjeta key={s.clave}>
-                            <div className="p-5">
+                            <div className="border-b border-linea-suave px-6 pt-6 pb-5">
                                 <div className="flex items-center gap-3">
-                                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-verde-50 text-verde">
+                                    <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-verde-50 text-verde">
                                         <Icono nombre={s.icono} size={20} />
                                     </span>
                                     <span>
-                                        <span className="block text-[18px] leading-6 font-semibold text-tinta">
+                                        <span className="block text-[18px] leading-[23px] font-semibold text-tinta">
                                             {s.titulo}
                                         </span>
-                                        <span className="block text-[12px] leading-4 text-tinta-2">
+                                        <span className="mt-0.5 block text-[13px] leading-[17px] text-tinta-2">
                                             {s.detalle}
                                         </span>
                                     </span>
                                 </div>
-                                <p className="mt-3 text-[13px] leading-[17px] text-grafito">
+                                <p className="mt-3.5 text-[13px] leading-[17px] text-grafito">
                                     {s.texto}
                                 </p>
                             </div>
-                            <div className="flex items-center justify-between border-t border-linea px-5 py-3.5">
+                            <div className="flex items-center justify-between border-t border-linea-suave px-6 pt-4 pb-5">
                                 {auth.user.permisos[s.clave] === 'editar' ? (
                                     <Boton
                                         variante="secundario"

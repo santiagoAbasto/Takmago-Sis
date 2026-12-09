@@ -49,7 +49,11 @@ function Ficha({
                     : 'ring-1 ring-borde ring-inset hover:bg-cabecera',
             )}
         >
-            <Chip codigo={producto.codigo} categoria={producto.categoria} />
+            <Chip
+                codigo={producto.codigo}
+                categoria={producto.categoria}
+                className="min-w-10 text-[12px] leading-4"
+            />
             <span className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-[18px] font-semibold text-tinta">
                 {producto.nombre}
             </span>
@@ -229,7 +233,7 @@ export default function ProduccionCreate({
                                 onClick={() =>
                                     reset('producto_id', 'cajones', 'pallets')
                                 }
-                                className="h-12 w-40 cursor-pointer rounded-lg border border-borde bg-white text-[13px] font-medium text-grafito hover:bg-cabecera"
+                                className="h-12 w-40 cursor-pointer rounded-lg border border-borde bg-white text-[13px] leading-[17px] font-medium text-grafito hover:bg-cabecera"
                             >
                                 Cancelar
                             </button>

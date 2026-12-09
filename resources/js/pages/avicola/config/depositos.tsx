@@ -219,8 +219,8 @@ export default function Depositos({ depositos, tipos }: Props) {
                             <Th>Tipo</Th>
                             <Th>Dirección</Th>
                             <Th>Ubicación</Th>
-                            <Th>Estado</Th>
-                            <Th className="w-[90px]" />
+                            <Th className="w-[11.92%]">Estado</Th>
+                            <Th className="w-[9.42%]" />
                         </tr>
                     </thead>
                     <tbody>
@@ -228,12 +228,13 @@ export default function Depositos({ depositos, tipos }: Props) {
                             <tr
                                 key={d.id}
                                 className={cn(
+                                    'h-[68px]',
                                     !d.activo && '[&>td>*]:opacity-50',
                                 )}
                             >
                                 <Td>
                                     <span className="flex items-center gap-3">
-                                        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-gris text-[13px] font-bold text-grafito">
+                                        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-gris text-[13px] leading-[17px] font-bold text-grafito">
                                             {iniciales(d.nombre)}
                                         </span>
                                         <span className="font-semibold">
@@ -278,7 +279,7 @@ export default function Depositos({ depositos, tipos }: Props) {
                                         }
                                     />
                                 </Td>
-                                <Td className="pr-4 text-right whitespace-nowrap">
+                                <Td className="pr-5 text-right whitespace-nowrap">
                                     {editable && (
                                         <span className="inline-flex items-center gap-4">
                                             <BotonIcono

@@ -30,7 +30,7 @@ import config from '@/routes/avicola/config';
 type Fila = Producto & { activo: boolean; orden: number | null };
 type Props = { productos: Fila[]; categorias: Record<Categoria, string> };
 
-const NUM = 'text-right tabular-nums';
+const NUM = 'pr-6 text-right';
 
 function datos(p: Fila) {
     return {
@@ -46,7 +46,11 @@ function datos(p: Fila) {
 }
 
 function Numero({ valor }: { valor: number | null }) {
-    return valor ? <>{fmt(valor)}</> : <span className="text-tinta-3">—</span>;
+    return valor ? (
+        <span className="text-grafito">{fmt(valor)}</span>
+    ) : (
+        <span className="text-grafito">—</span>
+    );
 }
 
 function Formulario({
@@ -209,6 +213,7 @@ export default function Productos({ productos, categorias }: Props) {
             <Tarjeta className="mt-6">
                 <Herramientas>
                     <Buscador
+                        className="w-[544px]"
                         valor={q}
                         onBuscar={setQ}
                         placeholder="Buscar por código o nombre..."
@@ -222,18 +227,22 @@ export default function Productos({ productos, categorias }: Props) {
                             { valor: 'false', label: 'Inactivos' },
                         ]}
                         onChange={setEstado}
-                        className="w-[190px]"
+                        className="w-[260px]"
                     />
                 </Herramientas>
                 <Tabla>
                     <thead>
                         <tr>
-                            <Th>Producto</Th>
-                            <Th className={NUM}>Pallet / paquete</Th>
-                            <Th className={NUM}>Cajón / unidad</Th>
-                            <Th className={NUM}>Maples</Th>
-                            <Th className="pl-8">Estado</Th>
-                            <Th className="w-[90px]" />
+                            <Th className="w-[28.6%]">Producto</Th>
+                            <Th className={`w-[17.88%] ${NUM}`}>
+                                Pallet / paquete
+                            </Th>
+                            <Th className={`w-[17.88%] ${NUM}`}>
+                                Cajón / unidad
+                            </Th>
+                            <Th className={`w-[13.11%] ${NUM}`}>Maples</Th>
+                            <Th className="w-[14.3%]">Estado</Th>
+                            <Th />
                         </tr>
                     </thead>
                     <tbody>
@@ -253,6 +262,7 @@ export default function Productos({ productos, categorias }: Props) {
                                             <Chip
                                                 codigo={p.codigo}
                                                 categoria={p.categoria}
+                                                className="min-w-10"
                                             />
                                             <span className="min-w-0">
                                                 <span className="block truncate font-semibold">
@@ -277,7 +287,7 @@ export default function Productos({ productos, categorias }: Props) {
                                             valor={cpp && mpc ? cpp * mpc : mpc}
                                         />
                                     </Td>
-                                    <Td className="pl-8">
+                                    <Td>
                                         <Interruptor
                                             activo={p.activo}
                                             disabled={!editable}
@@ -292,7 +302,7 @@ export default function Productos({ productos, categorias }: Props) {
                                             }
                                         />
                                     </Td>
-                                    <Td className="pr-4 text-right whitespace-nowrap">
+                                    <Td className="pr-5 text-right whitespace-nowrap">
                                         {editable && (
                                             <span className="inline-flex items-center gap-4">
                                                 <BotonIcono

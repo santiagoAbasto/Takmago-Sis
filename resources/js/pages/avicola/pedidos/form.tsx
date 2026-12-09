@@ -7,6 +7,7 @@ import {
     Badge,
     Boton,
     BotonIcono,
+    Campo,
     Chip,
     Confirmar,
     Encabezado,
@@ -72,35 +73,9 @@ type Props = {
 };
 
 const CAMPO =
-    'h-12 w-full rounded-lg border border-linea bg-white pl-10 pr-9 text-[15px] text-tinta outline-none focus:border-verde disabled:bg-cabecera';
+    'h-12 w-full rounded-lg border border-borde bg-white pr-[42px] pl-[42px] text-[15px] leading-5 text-tinta outline-none focus:border-verde disabled:bg-cabecera';
 const CELDA =
-    'h-9 w-[60px] rounded-lg border border-linea bg-white px-2 text-right text-[13px] font-semibold text-tinta outline-none focus:border-verde disabled:bg-cabecera';
-
-function Dato({
-    label,
-    error,
-    children,
-    className,
-}: {
-    label: string;
-    error?: string;
-    children: ReactNode;
-    className?: string;
-}) {
-    return (
-        <label className={cn('block', className)}>
-            <span className="mb-2 block text-[14px] font-medium text-tinta">
-                {label}
-            </span>
-            {children}
-            {error && (
-                <span className="mt-1 block text-[12px] text-red-700">
-                    {error}
-                </span>
-            )}
-        </label>
-    );
-}
+    'h-9 w-[72px] rounded-lg border border-borde bg-white px-3 text-right text-[14px] leading-[18px] font-semibold text-tinta outline-none focus:border-verde disabled:bg-cabecera';
 
 /** Campo de 48 px del Figma: ícono a la izquierda, chevron a la derecha si es una lista. */
 function ConIcono({
@@ -255,7 +230,8 @@ export default function PedidoForm(props: Props) {
                 }
             />
 
-            <div className="mt-6 grid grid-cols-[minmax(0,1fr)_400px] items-start gap-6">
+            {/* Columna de datos: 520 de 1680 en el Figma, en proporción. */}
+            <div className="mt-6 grid grid-cols-[minmax(0,1fr)_30.95%] items-start gap-6">
                 <Tarjeta>
                     <TarjetaTitulo
                         titulo="Productos del pedido"
@@ -278,13 +254,20 @@ export default function PedidoForm(props: Props) {
                     />
                     <Tabla>
                         <thead>
-                            <tr>
-                                <Th>Producto</Th>
-                                <Th className="text-right">Pallets</Th>
-                                <Th className="text-right">Cajones</Th>
-                                <Th className="text-right">Maples</Th>
-                                <Th>Vencimiento</Th>
-                                <Th>Depósito</Th>
+                            <tr className="border-t border-linea">
+                                {/* Anchos del Figma (300/130/130/130/180/210/54 de 1134) en proporción. */}
+                                <Th className="w-[26.46%]">Producto</Th>
+                                <Th className="w-[11.46%] pr-6 text-right">
+                                    Pallets
+                                </Th>
+                                <Th className="w-[11.46%] pr-6 text-right">
+                                    Cajones
+                                </Th>
+                                <Th className="w-[11.46%] pr-6 text-right">
+                                    Maples
+                                </Th>
+                                <Th className="w-[15.87%]">Vencimiento</Th>
+                                <Th className="w-[18.52%]">Depósito</Th>
                                 <Th />
                             </tr>
                         </thead>
@@ -300,19 +283,19 @@ export default function PedidoForm(props: Props) {
 
                                 return (
                                     <tr key={i}>
-                                        <Td className="pr-2">
-                                            <label className="relative flex items-center gap-2.5">
+                                        <Td>
+                                            <label className="relative flex items-center gap-3">
                                                 {p && (
                                                     <Chip
                                                         codigo={p.codigo}
                                                         categoria={p.categoria}
                                                     />
                                                 )}
-                                                <span className="max-w-[150px] min-w-0">
-                                                    <span className="block truncate text-[13px] leading-4 font-medium">
+                                                <span className="min-w-0">
+                                                    <span className="block truncate font-semibold">
                                                         {p?.nombre}
                                                     </span>
-                                                    <span className="block truncate text-[11px] leading-4 text-tinta-2">
+                                                    <span className="mt-0.5 block truncate text-[12px] leading-4 text-tinta-2">
                                                         {p?.descripcion}
                                                     </span>
                                                 </span>
@@ -341,7 +324,7 @@ export default function PedidoForm(props: Props) {
                                                 </select>
                                             </label>
                                         </Td>
-                                        <Td className="px-1.5 text-right">
+                                        <Td className="pr-6 text-right">
                                             <input
                                                 aria-label="Pallets"
                                                 type="number"
@@ -372,7 +355,7 @@ export default function PedidoForm(props: Props) {
                                                 className={CELDA}
                                             />
                                         </Td>
-                                        <Td className="px-1.5 text-right">
+                                        <Td className="pr-6 text-right">
                                             <input
                                                 aria-label="Cajones"
                                                 type="number"
@@ -395,11 +378,11 @@ export default function PedidoForm(props: Props) {
                                                 className={CELDA}
                                             />
                                         </Td>
-                                        <Td className="px-1.5 text-right">
+                                        <Td className="pr-6 text-right">
                                             <span
                                                 className={cn(
                                                     CELDA,
-                                                    'inline-flex w-[68px] items-center justify-end bg-cabecera',
+                                                    'inline-flex items-center justify-end',
                                                 )}
                                             >
                                                 {fmt(
@@ -409,8 +392,8 @@ export default function PedidoForm(props: Props) {
                                                 )}
                                             </span>
                                         </Td>
-                                        <Td className="px-1.5">
-                                            <label className="relative inline-flex h-7 items-center gap-1 rounded-md border border-linea bg-white px-2 text-[11px] font-medium whitespace-nowrap text-amber-700 focus-within:border-verde">
+                                        <Td className="pr-4">
+                                            <label className="relative inline-flex h-[30px] items-center gap-1.5 rounded-md border border-linea bg-white pr-2 pl-2.5 text-[12px] leading-4 font-medium whitespace-nowrap text-[#b8751a] focus-within:border-verde">
                                                 {it.vencimiento
                                                     ? `Vence ${fecha(it.vencimiento)}`
                                                     : 'Sin vencimiento'}
@@ -438,8 +421,8 @@ export default function PedidoForm(props: Props) {
                                                 />
                                             </label>
                                         </Td>
-                                        <Td className="px-1.5 pt-2">
-                                            <label className="relative flex h-8 w-[130px] items-center rounded-lg border border-linea bg-white pr-7 pl-2.5 text-[12px] focus-within:border-verde">
+                                        <Td className="pr-4">
+                                            <label className="relative flex h-8 w-full max-w-[170px] items-center rounded-lg border border-linea bg-white pr-8 pl-3 text-[13px] leading-[18px] font-medium focus-within:border-verde">
                                                 <span className="truncate">
                                                     {
                                                         depositos.find(
@@ -453,8 +436,8 @@ export default function PedidoForm(props: Props) {
                                                 </span>
                                                 <Icono
                                                     nombre="chevron-abajo"
-                                                    size={14}
-                                                    className="absolute right-2 text-tinta-2"
+                                                    size={16}
+                                                    className="absolute right-2.5 text-tinta-2"
                                                 />
                                                 <select
                                                     aria-label="Depósito"
@@ -481,7 +464,7 @@ export default function PedidoForm(props: Props) {
                                             </label>
                                             <span
                                                 className={cn(
-                                                    'mt-0.5 block text-[10px]',
+                                                    'mt-[5px] block text-[11px] leading-[14px]',
                                                     falta
                                                         ? 'font-semibold text-red-700'
                                                         : 'text-tinta-2',
@@ -491,11 +474,12 @@ export default function PedidoForm(props: Props) {
                                                 disponibles
                                             </span>
                                         </Td>
-                                        <Td className="pr-3 pl-1 text-right">
+                                        <Td className="pr-5 text-right">
                                             {!fijos && (
                                                 <BotonIcono
                                                     icono="papelera"
                                                     label="Quitar producto"
+                                                    className="size-auto rounded p-0 hover:bg-transparent"
                                                     onClick={() =>
                                                         setData(
                                                             'items',
@@ -529,11 +513,11 @@ export default function PedidoForm(props: Props) {
                             {errorItems}
                         </p>
                     )}
-                    <div className="flex h-[52px] items-center justify-between border-t border-linea bg-cabecera px-6 text-[14px]">
+                    <div className="flex h-[52px] items-center justify-between bg-cabecera px-6 text-[14px] leading-[18px]">
                         <span className="font-semibold text-tinta">
                             Total del pedido
                         </span>
-                        <span className="font-bold text-tinta">
+                        <span className="text-[15px] leading-5 font-bold text-tinta">
                             {palletsYCajones(total)}
                         </span>
                     </div>
@@ -544,18 +528,18 @@ export default function PedidoForm(props: Props) {
                         <h2 className="text-[18px] leading-6 font-semibold text-tinta">
                             Datos generales
                         </h2>
-                        <p className="mt-1 text-[13px] text-tinta-2">
+                        <p className="mt-1 text-[14px] leading-[18px] text-tinta-2">
                             Podés editar cualquiera de estos datos.
                         </p>
                         <fieldset
                             disabled={!editable}
                             className="mt-4 space-y-4"
                         >
-                            <Dato
+                            <Campo
                                 label="Estado del pedido"
                                 error={errors.estado}
                             >
-                                <span className="relative flex h-12 items-center rounded-lg border border-linea bg-white px-3.5 focus-within:border-verde">
+                                <span className="relative flex h-12 items-center rounded-lg border border-borde bg-white px-3.5 focus-within:border-verde">
                                     <Badge
                                         className={COLOR_ESTADO[data.estado]}
                                     >
@@ -581,8 +565,8 @@ export default function PedidoForm(props: Props) {
                                         ))}
                                     </select>
                                 </span>
-                            </Dato>
-                            <Dato label="Cliente" error={errors.cliente_id}>
+                            </Campo>
+                            <Campo label="Cliente" error={errors.cliente_id}>
                                 <ConIcono icono="clientes" lista>
                                     <select
                                         value={data.cliente_id}
@@ -614,8 +598,8 @@ export default function PedidoForm(props: Props) {
                                         ))}
                                     </select>
                                 </ConIcono>
-                            </Dato>
-                            <Dato
+                            </Campo>
+                            <Campo
                                 label="Lugar de entrega"
                                 error={errors.lugar_entrega}
                             >
@@ -646,8 +630,8 @@ export default function PedidoForm(props: Props) {
                                             ))}
                                     </datalist>
                                 </ConIcono>
-                            </Dato>
-                            <Dato label="Vendedor" error={errors.vendedor_id}>
+                            </Campo>
+                            <Campo label="Vendedor" error={errors.vendedor_id}>
                                 <ConIcono icono="usuario" lista>
                                     <select
                                         value={data.vendedor_id}
@@ -669,8 +653,11 @@ export default function PedidoForm(props: Props) {
                                         ))}
                                     </select>
                                 </ConIcono>
-                            </Dato>
-                            <Dato label="Fecha del pedido" error={errors.fecha}>
+                            </Campo>
+                            <Campo
+                                label="Fecha del pedido"
+                                error={errors.fecha}
+                            >
                                 <ConIcono icono="calendario">
                                     <input
                                         type="date"
@@ -689,8 +676,8 @@ export default function PedidoForm(props: Props) {
                                         )}
                                     />
                                 </ConIcono>
-                            </Dato>
-                            <Dato
+                            </Campo>
+                            <Campo
                                 label="Fecha de entrega"
                                 error={errors.fecha_entrega}
                             >
@@ -711,9 +698,9 @@ export default function PedidoForm(props: Props) {
                                         )}
                                     />
                                 </ConIcono>
-                            </Dato>
+                            </Campo>
                             <div className="grid grid-cols-2 gap-3">
-                                <Dato label="Camión" error={errors.camion}>
+                                <Campo label="Camión" error={errors.camion}>
                                     <ConIcono icono="camion" lista>
                                         <input
                                             list="camiones"
@@ -733,8 +720,8 @@ export default function PedidoForm(props: Props) {
                                             ))}
                                         </datalist>
                                     </ConIcono>
-                                </Dato>
-                                <Dato label="Chofer" error={errors.chofer_id}>
+                                </Campo>
+                                <Campo label="Chofer" error={errors.chofer_id}>
                                     <ConIcono icono="usuario" lista>
                                         <select
                                             value={data.chofer_id}
@@ -761,22 +748,21 @@ export default function PedidoForm(props: Props) {
                                             ))}
                                         </select>
                                     </ConIcono>
-                                </Dato>
+                                </Campo>
                             </div>
-                            <Dato
+                            <Campo
                                 label="Observaciones"
                                 error={errors.observaciones}
                             >
                                 <textarea
-                                    rows={3}
                                     value={data.observaciones}
                                     onChange={(e) =>
                                         setData('observaciones', e.target.value)
                                     }
                                     placeholder="Algo que tenga que saber quien arma o entrega el pedido"
-                                    className="w-full rounded-lg border border-linea bg-white px-3.5 py-3 text-[15px] text-tinta outline-none focus:border-verde disabled:bg-cabecera"
+                                    className="block h-24 w-full resize-none rounded-lg border border-borde bg-white px-3.5 py-3 text-[15px] leading-5 text-tinta outline-none focus:border-verde disabled:bg-cabecera"
                                 />
-                            </Dato>
+                            </Campo>
                         </fieldset>
                     </Tarjeta>
 
@@ -785,17 +771,17 @@ export default function PedidoForm(props: Props) {
                             <h2 className="text-[18px] leading-6 font-semibold text-tinta">
                                 Dirección de entrega
                             </h2>
-                            <p className="mt-1 text-[13px] text-tinta-2">
+                            <p className="mt-1 text-[14px] leading-[18px] text-tinta-2">
                                 Datos de {cliente.nombre}. Se toman de la ficha
                                 del cliente.
                             </p>
-                            <dl className="mt-3 text-[13px]">
+                            <dl className="mt-2 text-[14px] leading-[18px]">
                                 {[
                                     ['Dirección', cliente.direccion],
                                     ['Localidad', cliente.localidad],
                                     ['Provincia', cliente.provincia],
                                     [
-                                        'Horario de atención',
+                                        'Horario de apertura',
                                         horario(
                                             cliente.horario_desde,
                                             cliente.horario_hasta,
@@ -804,7 +790,7 @@ export default function PedidoForm(props: Props) {
                                 ].map(([k, v]) => (
                                     <div
                                         key={k}
-                                        className="flex justify-between border-b border-linea-suave py-2.5"
+                                        className="flex justify-between border-b border-linea-suave py-3"
                                     >
                                         <dt className="text-tinta-2">{k}</dt>
                                         <dd className="font-semibold text-tinta">

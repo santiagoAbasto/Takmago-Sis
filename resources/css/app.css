@@ -29,6 +29,25 @@
     --color-tinta-2: #5b5f66;
     --color-tinta-3: #9ca0a6;
 
+    /* El Figma usa la paleta clásica de Tailwind (hex), no la oklch de Tailwind 4: se fijan los mismos valores. */
+    --color-red-100: #fee2e2;
+    --color-red-200: #fecaca;
+    --color-red-400: #f87171;
+    --color-red-600: #dc2626;
+    --color-red-700: #b91c1c;
+    --color-red-800: #991b1b;
+    --color-amber-100: #fef3c7;
+    --color-amber-700: #b45309;
+    --color-blue-100: #dbeafe;
+    --color-blue-700: #1d4ed8;
+    --color-teal-100: #ccfbf1;
+    --color-teal-700: #0f766e;
+    --color-violet-100: #ede9fe;
+    --color-violet-700: #6d28d9;
+    --color-green-600: #16a34a;
+    --color-neutral-300: #d4d4d4;
+    --color-neutral-500: #737373;
+
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
     --radius-sm: calc(var(--radius) - 4px);
@@ -159,10 +178,11 @@
 }
 
 /* Mapa de la hoja de ruta: marcadores y etiquetas del Figma. */
+/* Marcador de 32 px con borde blanco de 3 px por fuera (38 px en total), como el Figma. */
 .takmago-marcador {
     display: inline-flex;
-    width: 32px;
-    height: 32px;
+    width: 38px;
+    height: 38px;
     align-items: center;
     justify-content: center;
     border: 3px solid #fff;
@@ -170,11 +190,11 @@
     background: var(--color-verde);
     color: #fff;
     font: 700 13px/1 var(--font-sans);
-    box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
 }
 
 .takmago-marcador--deposito {
-    border-radius: 8px;
+    border-radius: 11px;
     background: var(--color-verde-oscuro);
 }
 
@@ -184,7 +204,7 @@
     border-radius: 6px;
     box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
     color: var(--color-tinta);
-    font: 400 11px/14px var(--font-sans);
+    font: 400 11px / normal var(--font-sans);
 }
 
 .leaflet-tooltip.takmago-etiqueta::before {
@@ -193,9 +213,34 @@
 
 .takmago-etiqueta b {
     display: block;
+    margin-bottom: 2px;
     font-weight: 600;
     font-size: 12px;
-    line-height: 16px;
+    line-height: normal;
+}
+
+/* Zoom del mapa del Figma: 34 px, blanco, esquinas de 6 px y sombra suave. */
+.leaflet-touch .leaflet-bar.leaflet-control-zoom {
+    overflow: hidden;
+    border: 0;
+    border-radius: 6px;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
+}
+
+.leaflet-touch .leaflet-bar.leaflet-control-zoom a {
+    width: 34px;
+    height: 34px;
+    border-bottom-color: var(--color-linea-suave);
+    color: var(--color-tinta);
+    font: 500 16px/34px var(--font-sans);
+}
+
+.leaflet-touch .leaflet-bar.leaflet-control-zoom a:last-child {
+    border-bottom: 0;
+}
+
+.leaflet-top.leaflet-right .leaflet-control-zoom {
+    margin: 16px 16px 0 0;
 }
 
 .takmago-etiqueta span {

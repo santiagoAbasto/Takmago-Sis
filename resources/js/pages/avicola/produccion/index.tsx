@@ -222,7 +222,7 @@ export default function ProduccionIndex({
                             ([valor, label]) => ({ valor, label }),
                         )}
                         onChange={(dias) => filtrar({ dias })}
-                        className="w-[210px]"
+                        className="w-[220px]"
                     />
                     <SelectFiltro
                         etiqueta="Turno"
@@ -235,7 +235,7 @@ export default function ProduccionIndex({
                             })),
                         ]}
                         onChange={(turno) => filtrar({ turno })}
-                        className="w-[150px]"
+                        className="w-[220px]"
                     />
                     <SelectFiltro
                         etiqueta="Producto"
@@ -248,27 +248,29 @@ export default function ProduccionIndex({
                             })),
                         ]}
                         onChange={(producto) => filtrar({ producto })}
-                        className="w-[180px]"
+                        className="w-[220px]"
                     />
                     <SelectFiltro
                         etiqueta="Depósito"
                         valor={filtros.deposito ?? ''}
                         opciones={opcionesDeposito(depositos)}
                         onChange={(deposito) => filtrar({ deposito })}
-                        className="w-[180px]"
+                        className="w-[220px]"
                     />
                 </Herramientas>
                 <Tabla>
                     <thead>
                         <tr>
-                            <Th>Fecha</Th>
-                            <Th>Depósito</Th>
-                            <Th>Turno</Th>
-                            <Th>Producto</Th>
-                            <Th className={NUM}>Pallets</Th>
-                            <Th className={NUM}>Cajones</Th>
-                            <Th className={NUM}>Total cajones</Th>
-                            <Th className="w-[98px]" />
+                            <Th className="w-[13.11%]">Fecha</Th>
+                            <Th className="w-[13.11%]">Depósito</Th>
+                            <Th className="w-[11.92%]">Turno</Th>
+                            <Th className="w-[22.65%]">Producto</Th>
+                            <Th className={`w-[10.73%] ${NUM}`}>Pallets</Th>
+                            <Th className={`w-[10.73%] ${NUM}`}>Cajones</Th>
+                            <Th className={`w-[11.92%] ${NUM}`}>
+                                Total cajones
+                            </Th>
+                            <Th />
                         </tr>
                     </thead>
                     <tbody>
@@ -290,10 +292,10 @@ export default function ProduccionIndex({
                                         </span>
                                     </Td>
                                     <Td>
-                                        <span className="flex items-center gap-2 font-medium">
+                                        <span className="flex items-center gap-2 leading-[normal] font-medium text-grafito">
                                             <Icono
                                                 nombre="deposito"
-                                                size={18}
+                                                size={16}
                                                 className="text-tinta-2"
                                             />
                                             {r.deposito.nombre}
@@ -323,12 +325,16 @@ export default function ProduccionIndex({
                                             </span>
                                         </span>
                                     </Td>
-                                    <Td className={NUM}>{fmt(d.pallets)}</Td>
-                                    <Td className={NUM}>{fmt(d.cajones)}</Td>
+                                    <Td className={`${NUM} font-semibold`}>
+                                        {fmt(d.pallets)}
+                                    </Td>
+                                    <Td className={`${NUM} font-semibold`}>
+                                        {fmt(d.cajones)}
+                                    </Td>
                                     <Td className={`${NUM} font-bold`}>
                                         {fmt(r.cajones)}
                                     </Td>
-                                    <Td className="pr-4 text-right whitespace-nowrap">
+                                    <Td className="pr-5 text-right whitespace-nowrap">
                                         {editable && (
                                             <span className="inline-flex items-center gap-4">
                                                 <BotonIcono

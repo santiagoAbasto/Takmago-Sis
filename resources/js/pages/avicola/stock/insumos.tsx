@@ -117,9 +117,10 @@ export default function StockInsumos({
             <Encabezado
                 titulo="Stock"
                 bajada={`${plural(insumos.length, 'insumo', 'insumos')} · ${plural(categorias.length, 'categoría', 'categorías')}`}
+                accionesAbajo
                 acciones={
                     ultimos.length > 0 && (
-                        <span className="self-end text-[13px] leading-[17px] text-tinta-2">
+                        <span className="text-[13px] leading-[17px] text-tinta-2">
                             Actualizado{' '}
                             {cuando(
                                 ultimos
@@ -148,7 +149,7 @@ export default function StockInsumos({
                 ]}
             />
             <Solapas
-                className="mt-3.5"
+                className="mt-6"
                 items={[
                     {
                         label: 'Todos',
@@ -186,11 +187,12 @@ export default function StockInsumos({
                 <Tabla>
                     <thead>
                         <tr>
-                            <Th>Insumo</Th>
-                            <Th className="w-[180px]">Categoría</Th>
-                            <Th className="w-[170px]">Cantidad</Th>
-                            <Th className="w-[210px]">Último movimiento</Th>
-                            <Th className="w-[190px]" />
+                            {/* Anchos del Figma (600/240/260/300 de 1678) en proporción. */}
+                            <Th className="w-[35.76%]">Insumo</Th>
+                            <Th className="w-[14.3%]">Categoría</Th>
+                            <Th className="w-[15.49%]">Cantidad</Th>
+                            <Th className="w-[17.88%]">Último movimiento</Th>
+                            <Th />
                         </tr>
                     </thead>
                     <tbody>
@@ -202,15 +204,15 @@ export default function StockInsumos({
                             return (
                                 lista.length > 0 && (
                                     <Fragment key={c}>
-                                        <tr className="h-8 border-b border-linea-suave bg-cabecera">
+                                        <tr className="h-[37px] border-b border-linea-suave bg-cabecera">
                                             <td
                                                 colSpan={5}
-                                                className="pl-4 text-[12px]"
+                                                className="px-4 leading-[normal]"
                                             >
-                                                <span className="font-semibold text-tinta">
+                                                <span className="text-[13px] font-semibold text-tinta">
                                                     {c}
                                                 </span>
-                                                <span className="ml-2 text-[11px] text-tinta-2">
+                                                <span className="ml-2 text-[12px] text-tinta-2">
                                                     {plural(
                                                         lista.length,
                                                         'insumo',
@@ -229,14 +231,13 @@ export default function StockInsumos({
                                                 <tr
                                                     key={i.id}
                                                     className={cn(
-                                                        'h-[52px]',
                                                         enEdicion &&
                                                             'bg-verde-50',
                                                     )}
                                                 >
-                                                    <Td className="py-2">
+                                                    <Td>
                                                         <span className="flex items-center gap-3">
-                                                            <span className="inline-flex h-9 w-[52px] shrink-0 items-center justify-center rounded-lg bg-gris text-[11px] font-bold text-grafito">
+                                                            <span className="inline-flex h-9 min-w-11 shrink-0 items-center justify-center rounded-lg bg-gris text-[13px] leading-[17px] font-bold text-grafito">
                                                                 {i.codigo}
                                                             </span>
                                                             <span className="min-w-0">
@@ -251,10 +252,10 @@ export default function StockInsumos({
                                                             </span>
                                                         </span>
                                                     </Td>
-                                                    <Td className="py-2 text-grafito">
+                                                    <Td className="text-grafito">
                                                         {i.categoria}
                                                     </Td>
-                                                    <Td className="py-2 whitespace-nowrap">
+                                                    <Td className="whitespace-nowrap">
                                                         {enEdicion ? (
                                                             <span className="flex items-center gap-2">
                                                                 <input
@@ -315,12 +316,12 @@ export default function StockInsumos({
                                                                 </span>
                                                             </>
                                                         ) : (
-                                                            <span className="font-semibold text-tinta-3">
+                                                            <span className="font-semibold text-tinta">
                                                                 —
                                                             </span>
                                                         )}
                                                     </Td>
-                                                    <Td className="py-2">
+                                                    <Td>
                                                         {enEdicion &&
                                                         !deposito ? (
                                                             <label className="relative block w-[180px]">
@@ -371,7 +372,7 @@ export default function StockInsumos({
                                                             </label>
                                                         ) : u ? (
                                                             <>
-                                                                <span className="block text-[13px] font-medium text-grafito">
+                                                                <span className="block font-medium text-grafito">
                                                                     {cuando(
                                                                         u.fecha,
                                                                     )}
@@ -394,7 +395,7 @@ export default function StockInsumos({
                                                             </>
                                                         ) : (
                                                             <>
-                                                                <span className="block text-[13px] font-medium text-grafito">
+                                                                <span className="block font-medium text-grafito">
                                                                     Sin
                                                                     movimientos
                                                                 </span>
@@ -405,7 +406,7 @@ export default function StockInsumos({
                                                             </>
                                                         )}
                                                     </Td>
-                                                    <Td className="py-2 pr-4 text-right whitespace-nowrap">
+                                                    <Td className="pr-5 text-right whitespace-nowrap">
                                                         {editable &&
                                                             (enEdicion ? (
                                                                 <span className="inline-flex items-center gap-2">

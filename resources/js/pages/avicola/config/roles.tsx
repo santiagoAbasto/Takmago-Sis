@@ -186,10 +186,10 @@ export default function Roles({ roles, secciones }: Props) {
                 <Tabla>
                     <thead>
                         <tr>
-                            <Th>Rol</Th>
-                            <Th className="w-[180px]">Usuarios</Th>
+                            <Th className="w-[33.37%]">Rol</Th>
+                            <Th className="w-[17.88%]">Usuarios</Th>
                             <Th>Secciones con acceso</Th>
-                            <Th className="w-[100px]" />
+                            <Th className="w-[7.15%]" />
                         </tr>
                     </thead>
                     <tbody>
@@ -283,7 +283,7 @@ export default function Roles({ roles, secciones }: Props) {
                                 : 'Qué puede hacer cada rol en cada sección'}
                         </p>
                     </div>
-                    <div className="flex items-center gap-5 text-[13px] text-grafito">
+                    <div className="flex items-center gap-5 text-[13px] leading-[17px] text-grafito">
                         {(['editar', 'ver', 'ninguno'] as Nivel[]).map((n) => (
                             <span key={n} className="flex items-center gap-1.5">
                                 <Icono nombre={NIVEL[n].icono} size={14} />
@@ -296,13 +296,13 @@ export default function Roles({ roles, secciones }: Props) {
                     <table className="w-full table-fixed">
                         <thead className="bg-cabecera">
                             <tr className="border-b border-linea">
-                                <th className="h-[42px] w-[150px] pl-4 text-left text-[11px] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
+                                <th className="h-10 w-[150px] pl-4 text-left text-[11px] leading-[14px] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
                                     Rol
                                 </th>
                                 {claves.map((c) => (
                                     <th
                                         key={c}
-                                        className="px-1 text-center text-[10px] leading-3 font-semibold tracking-[0.04em] text-tinta-3 uppercase"
+                                        className="px-1 text-center text-[11px] leading-[14px] font-semibold tracking-[0.04em] text-tinta-3 uppercase"
                                     >
                                         {secciones[c]}
                                     </th>
@@ -315,7 +315,7 @@ export default function Roles({ roles, secciones }: Props) {
                                     key={r.id}
                                     className="h-14 border-b border-linea-suave last:border-0"
                                 >
-                                    <td className="pl-4 text-[14px] font-semibold text-tinta">
+                                    <td className="pl-4 text-[14px] leading-[18px] font-semibold text-tinta">
                                         {r.nombre}
                                     </td>
                                     {claves.map((c) => {

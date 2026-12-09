@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import {
     ACCION_FILA,
     Boton,
@@ -198,121 +198,76 @@ export default function Insumos({ insumos, categorias, unidades }: Props) {
                 <Tabla>
                     <thead>
                         <tr>
-                            <Th>Insumo</Th>
-                            <Th>Categoría</Th>
-                            <Th>Se cuenta en</Th>
-                            <Th>Estado</Th>
-                            <Th className="w-[90px]" />
+                            <Th className="w-[28.6%]">Insumo</Th>
+                            <Th className="w-[33.37%]">Categoría</Th>
+                            <Th className="w-[14.3%]">Se cuenta en</Th>
+                            <Th className="w-[14.3%]">Estado</Th>
+                            <Th />
                         </tr>
                     </thead>
                     <tbody>
-                        {categorias.map((c) => {
-                            const grupo = lista.filter(
-                                (i) => i.categoria === c,
-                            );
-
-                            return (
-                                grupo.length > 0 && (
-                                    <Fragment key={c}>
-                                        <tr className="h-8 border-b border-linea-suave bg-cabecera">
-                                            <td
-                                                colSpan={5}
-                                                className="pl-4 text-[12px]"
-                                            >
-                                                <span className="font-semibold text-tinta">
-                                                    {c}
-                                                </span>
-                                                <span className="ml-2 text-[11px] text-tinta-2">
-                                                    {plural(
-                                                        grupo.length,
-                                                        'insumo',
-                                                        'insumos',
-                                                    )}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                        {grupo.map((i) => (
-                                            <tr
-                                                key={i.id}
-                                                className={cn(
-                                                    'h-[52px]',
-                                                    !i.activo &&
-                                                        '[&>td>*]:opacity-50',
-                                                )}
-                                            >
-                                                <Td className="py-2">
-                                                    <span className="flex items-center gap-3">
-                                                        <span className="inline-flex h-9 w-[52px] shrink-0 items-center justify-center rounded-lg bg-gris text-[11px] font-bold text-grafito">
-                                                            {i.codigo}
-                                                        </span>
-                                                        <span className="min-w-0">
-                                                            <span className="block font-semibold">
-                                                                {i.nombre}
-                                                            </span>
-                                                            <span className="mt-0.5 block truncate text-[12px] leading-4 text-tinta-2">
-                                                                {i.descripcion}
-                                                            </span>
-                                                        </span>
-                                                    </span>
-                                                </Td>
-                                                <Td className="py-2 text-grafito">
-                                                    {i.categoria}
-                                                </Td>
-                                                <Td className="py-2 text-grafito capitalize">
-                                                    {i.unidad}
-                                                </Td>
-                                                <Td className="py-2">
-                                                    <Interruptor
-                                                        activo={i.activo}
-                                                        disabled={!editable}
-                                                        onChange={(activo) =>
-                                                            router.put(
-                                                                config.insumos.update.url(
-                                                                    i.id,
-                                                                ),
-                                                                {
-                                                                    ...datos(i),
-                                                                    activo,
-                                                                },
-                                                                {
-                                                                    preserveScroll: true,
-                                                                },
-                                                            )
-                                                        }
-                                                    />
-                                                </Td>
-                                                <Td className="py-2 pr-4 text-right whitespace-nowrap">
-                                                    {editable && (
-                                                        <span className="inline-flex items-center gap-4">
-                                                            <BotonIcono
-                                                                icono="editar"
-                                                                label={`Editar ${i.nombre}`}
-                                                                onClick={() =>
-                                                                    setForm(i)
-                                                                }
-                                                                className={
-                                                                    ACCION_FILA
-                                                                }
-                                                            />
-                                                            <BotonIcono
-                                                                icono="papelera"
-                                                                label={`Eliminar ${i.nombre}`}
-                                                                onClick={() =>
-                                                                    setBorrar(i)
-                                                                }
-                                                                className={
-                                                                    ACCION_FILA
-                                                                }
-                                                            />
-                                                        </span>
-                                                    )}
-                                                </Td>
-                                            </tr>
-                                        ))}
-                                    </Fragment>
-                                )
-                            );
-                        })}
+                        {categorias
+                            .flatMap((c) =>
+                                lista.filter((i) => i.categoria === c),
+                            )
+                            .map((i) => (
+                                <tr
+                                    key={i.id}
+                                    className={cn(
+                                        !i.activo && '[&>td>*]:opacity-50',
+                                    )}
+                                >
+                                    <Td className="font-semibold">
+                                        {i.nombre}
+                                    </Td>
+                                    <Td className="pr-4">
+                                        <span className="inline-flex h-6 items-center rounded-full bg-gris px-2.5 text-[12px] leading-4 font-medium text-grafito">
+                                            {i.categoria}
+                                        </span>
+                                    </Td>
+                                    <Td className="pr-4 text-grafito capitalize">
+                                        {i.unidad}
+                                    </Td>
+                                    <Td>
+                                        <Interruptor
+                                            activo={i.activo}
+                                            disabled={!editable}
+                                            onChange={(activo) =>
+                                                router.put(
+                                                    config.insumos.update.url(
+                                                        i.id,
+                                                    ),
+                                                    {
+                                                        ...datos(i),
+                                                        activo,
+                                                    },
+                                                    {
+                                                        preserveScroll: true,
+                                                    },
+                                                )
+                                            }
+                                        />
+                                    </Td>
+                                    <Td className="pr-4 text-right whitespace-nowrap">
+                                        {editable && (
+                                            <span className="inline-flex items-center gap-4">
+                                                <BotonIcono
+                                                    icono="editar"
+                                                    label={`Editar ${i.nombre}`}
+                                                    onClick={() => setForm(i)}
+                                                    className={ACCION_FILA}
+                                                />
+                                                <BotonIcono
+                                                    icono="papelera"
+                                                    label={`Eliminar ${i.nombre}`}
+                                                    onClick={() => setBorrar(i)}
+                                                    className={ACCION_FILA}
+                                                />
+                                            </span>
+                                        )}
+                                    </Td>
+                                </tr>
+                            ))}
                         {!lista.length && (
                             <tr>
                                 <Td

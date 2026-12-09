@@ -26,27 +26,27 @@ export default function Login({
         <>
             <Head title="Iniciar sesión" />
             <div className="grid min-h-screen bg-white lg:grid-cols-2">
-                <aside className="relative hidden overflow-hidden bg-verde-oscuro text-white lg:flex lg:flex-col lg:justify-center lg:px-[120px]">
+                <aside className="relative hidden overflow-hidden bg-verde-oscuro text-white lg:flex lg:flex-col lg:justify-center lg:px-[120px] lg:pt-[121px] lg:pb-[83px]">
                     <span className="absolute inset-x-0 top-0 h-1.5 bg-verde" />
                     <span className="absolute -top-[190px] -left-[190px] size-[380px] rounded-full border border-white/10" />
                     <span className="absolute -bottom-[460px] left-[54%] size-[760px] rounded-full border-[110px] border-verde" />
                     <div className="relative max-w-[518px]">
-                        <p className="text-[13px] leading-[18px] font-semibold tracking-[0.08em] text-[#7fc28d] uppercase">
+                        <p className="text-[13px] leading-[18px] font-semibold tracking-[0.1em] text-[#7cc78f] uppercase">
                             Sistema de stock y pedidos
                         </p>
-                        <h1 className="mt-6 text-[56px] leading-[64px] font-bold tracking-[-0.02em]">
+                        <h1 className="mt-6 text-[56px] leading-[64px] font-bold">
                             Stock y pedidos, siempre al día.
                         </h1>
-                        <p className="mt-6 text-[18px] leading-7 text-white/75">
+                        <p className="mt-6 text-[18px] leading-7 text-[#b9ccbf]">
                             Registrá el stock por fecha, armá los pedidos de
                             cada cliente y seguí todo el galpón desde un solo
                             lugar.
                         </p>
-                        <ul className="mt-6 space-y-4">
+                        <ul className="mt-10 space-y-4">
                             {BENEFICIOS.map(([icono, texto]) => (
                                 <li
                                     key={texto}
-                                    className="flex items-center gap-4 text-[18px] font-medium"
+                                    className="flex items-center gap-4 text-[17px] leading-[23px] font-medium"
                                 >
                                     <span className="inline-flex size-11 items-center justify-center rounded-[10px] bg-verde">
                                         <Icono nombre={icono} size={20} />
@@ -56,7 +56,7 @@ export default function Login({
                             ))}
                         </ul>
                     </div>
-                    <p className="absolute bottom-[64px] left-[120px] text-[14px] text-white/70">
+                    <p className="absolute bottom-[64px] left-[120px] text-[14px] leading-[19px] text-[#b9ccbf]">
                         © {new Date().getFullYear()} Takmago
                     </p>
                 </aside>
@@ -64,10 +64,10 @@ export default function Login({
                 <main className="flex items-center justify-center px-6 py-12">
                     <div className="w-full max-w-[440px]">
                         <Logo className="h-[53px]" />
-                        <h2 className="mt-6 text-[36px] leading-[44px] font-bold tracking-[-0.01em] text-tinta">
+                        <h2 className="mt-8 text-[36px] leading-[44px] font-bold text-tinta">
                             Iniciar sesión
                         </h2>
-                        <p className="mt-2 text-[16px] leading-6 text-tinta-2">
+                        <p className="mt-2 text-[16px] leading-[22px] text-tinta-2">
                             Ingresá tu usuario y contraseña para acceder al
                             sistema.
                         </p>
@@ -81,19 +81,19 @@ export default function Login({
                         <Form
                             {...store.form()}
                             resetOnSuccess={['password']}
-                            className="mt-6"
+                            className="mt-8"
                         >
                             {({ processing, errors }) => (
                                 <>
                                     <label className="block">
-                                        <span className="mb-2 block text-[15px] font-medium text-tinta">
+                                        <span className="mb-2 block text-[14px] leading-[19px] font-medium text-tinta">
                                             Usuario
                                         </span>
                                         <span className="relative block">
                                             <Icono
                                                 nombre="usuario"
                                                 size={18}
-                                                className="absolute top-1/2 left-3.5 -translate-y-1/2 text-tinta-3"
+                                                className="absolute top-1/2 left-[15px] -translate-y-1/2 text-tinta-3"
                                             />
                                             <input
                                                 name="email"
@@ -102,7 +102,7 @@ export default function Login({
                                                 autoFocus
                                                 autoComplete="username"
                                                 placeholder="Ingresá tu usuario"
-                                                className={`${INPUT} h-12 pl-10 text-[15px]`}
+                                                className={`${INPUT} h-12 pl-[42px] text-[15px]`}
                                             />
                                         </span>
                                     </label>
@@ -113,7 +113,7 @@ export default function Login({
                                     )}
 
                                     <label className="mt-5 block">
-                                        <span className="mb-2 block text-[15px] font-medium text-tinta">
+                                        <span className="mb-2 block text-[14px] leading-[19px] font-medium text-tinta">
                                             Contraseña
                                         </span>
                                         <PasswordInput
@@ -131,12 +131,12 @@ export default function Login({
                                         </p>
                                     )}
 
-                                    <div className="mt-6 flex items-center justify-between text-[14px]">
-                                        <label className="flex cursor-pointer items-center gap-2 text-tinta-2">
+                                    <div className="mt-6 flex items-center justify-between text-[14px] leading-[19px]">
+                                        <label className="flex cursor-pointer items-center gap-2 text-grafito">
                                             <input
                                                 type="checkbox"
                                                 name="remember"
-                                                className="size-4 rounded border-linea accent-verde"
+                                                className="size-[18px] rounded border-borde accent-verde"
                                             />
                                             Recordarme
                                         </label>
@@ -153,7 +153,7 @@ export default function Login({
                                     <button
                                         type="submit"
                                         disabled={processing}
-                                        className="mt-6 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-verde text-[15px] font-semibold text-white shadow-[0_8px_16px_-6px_rgba(46,133,64,0.45)] hover:bg-[#276f36] disabled:opacity-60"
+                                        className="mt-6 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-verde text-[15px] leading-5 font-semibold text-white shadow-[0_6px_16px_-4px_rgba(46,133,64,0.25)] hover:bg-[#276f36] disabled:opacity-60"
                                     >
                                         {processing
                                             ? 'Ingresando…'
@@ -167,7 +167,7 @@ export default function Login({
                             )}
                         </Form>
 
-                        <div className="mt-6 border-t border-linea pt-6 text-center text-[13px] text-tinta-2">
+                        <div className="mt-6 border-t border-linea pt-6 text-center text-[13px] leading-[18px] text-tinta-2">
                             {ayuda ? (
                                 'El administrador puede cambiarte la contraseña desde Configuración › Usuarios.'
                             ) : (

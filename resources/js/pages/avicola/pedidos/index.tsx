@@ -84,7 +84,7 @@ function SelectChofer({
     editable: boolean;
 }) {
     return (
-        <label className="relative flex h-[34px] w-[134px] items-center rounded-lg border border-linea bg-white pr-8 pl-3 text-[13px] leading-[18px] font-medium text-tinta focus-within:border-verde">
+        <label className="relative flex h-[34px] w-full items-center rounded-lg border border-linea bg-white pr-8 pl-3 text-[13px] leading-[18px] font-medium text-tinta focus-within:border-verde">
             <span className="truncate">
                 {choferes.find((c) => c.id === pedido.chofer_id)?.name ??
                     'Sin asignar'}
@@ -204,16 +204,21 @@ export default function PedidosIndex(props: Props) {
                 <Tabla>
                     <thead>
                         <tr>
-                            <Th>N° pedido</Th>
-                            <Th>Fecha</Th>
-                            <Th>Cliente</Th>
-                            <Th>Vendedor</Th>
-                            <Th>Chofer</Th>
-                            <Th>Productos</Th>
-                            <Th>Pallets</Th>
-                            <Th>Cajones</Th>
-                            <Th>Estado</Th>
-                            <Th />
+                            {/* Anchos del Figma (140/180/250/200/190/190/150/150/160/68 de 1678) en proporción; a 1366 el contenido largo se corta. */}
+                            <Th className="w-[8.34%]">N° pedido</Th>
+                            <Th className="w-[10.73%]">Fecha</Th>
+                            <Th className="w-[14.9%]">Cliente</Th>
+                            <Th className="w-[11.92%]">Vendedor</Th>
+                            <Th className="w-[11.32%]">Chofer</Th>
+                            <Th className="w-[11.32%]">Productos</Th>
+                            <Th className="w-[8.94%] pr-6 text-right">
+                                Pallets
+                            </Th>
+                            <Th className="w-[8.94%] pr-6 text-right">
+                                Cajones
+                            </Th>
+                            <Th className="w-[9.54%]">Estado</Th>
+                            <Th className="w-[4.05%]" />
                         </tr>
                     </thead>
                     <tbody>
@@ -235,8 +240,11 @@ export default function PedidosIndex(props: Props) {
                                     </Td>
                                     <Td>
                                         <span className="flex items-center gap-3">
-                                            <Sigla texto={p.cliente.nombre} />
-                                            <span className="max-w-[120px] min-w-0">
+                                            <Sigla
+                                                texto={p.cliente.nombre}
+                                                className="w-9 text-[12px] leading-4"
+                                            />
+                                            <span className="max-w-[130px] min-w-0">
                                                 <span className="block truncate font-semibold">
                                                     {p.cliente.nombre}
                                                 </span>
@@ -252,13 +260,13 @@ export default function PedidosIndex(props: Props) {
                                                 <Inicial
                                                     nombre={p.vendedor.name}
                                                 />
-                                                <span className="max-w-[90px] truncate">
+                                                <span className="max-w-[100px] truncate">
                                                     {p.vendedor.name}
                                                 </span>
                                             </span>
                                         )}
                                     </Td>
-                                    <Td>
+                                    <Td className="pr-4">
                                         <SelectChofer
                                             pedido={p}
                                             choferes={props.choferes}
@@ -272,25 +280,11 @@ export default function PedidosIndex(props: Props) {
                                             'productos',
                                         )}
                                     </Td>
-                                    <Td>
-                                        <Cifra
-                                            valor={r.pallets}
-                                            unidad={
-                                                r.pallets === 1
-                                                    ? 'pallet'
-                                                    : 'pallets'
-                                            }
-                                        />
+                                    <Td className="pr-6 text-right">
+                                        <Cifra valor={r.pallets} />
                                     </Td>
-                                    <Td>
-                                        <Cifra
-                                            valor={r.cajones}
-                                            unidad={
-                                                r.cajones === 1
-                                                    ? 'cajón'
-                                                    : 'cajones'
-                                            }
-                                        />
+                                    <Td className="pr-6 text-right">
+                                        <Cifra valor={r.cajones} />
                                     </Td>
                                     <Td>
                                         <BadgeEstado
@@ -298,7 +292,7 @@ export default function PedidosIndex(props: Props) {
                                             label={props.estados[p.estado]}
                                         />
                                     </Td>
-                                    <Td className="pr-4 pl-2 text-right whitespace-nowrap">
+                                    <Td className="pr-5 pl-0 text-right whitespace-nowrap">
                                         <span className="inline-flex items-center gap-4">
                                             {editable ? (
                                                 <>

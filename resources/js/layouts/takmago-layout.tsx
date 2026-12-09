@@ -37,26 +37,48 @@ export function Contenedor({
     );
 }
 
-function MenuUsuario() {
+/** En la pantalla de sistemas el Figma muestra al usuario sin flecha y con otra tipografía. */
+function MenuUsuario({ simple }: { simple?: boolean }) {
     const { auth } = usePage().props;
 
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger className="-mr-2.5 flex cursor-pointer items-center gap-3 rounded-[10px] py-1.5 pr-2.5 pl-1.5 outline-none hover:bg-gris-menu">
+            <DropdownMenuTrigger
+                className={cn(
+                    'flex cursor-pointer items-center gap-3 rounded-[10px] outline-none',
+                    !simple && 'py-1.5 pr-2.5 pl-1.5 hover:bg-gris-menu',
+                )}
+            >
                 <Avatar nombre={auth.user.name} />
                 <span className="text-left">
-                    <span className="block text-[14px] leading-5 font-semibold text-tinta">
+                    <span
+                        className={cn(
+                            'block text-tinta',
+                            simple
+                                ? 'text-[15px] leading-[normal] font-medium'
+                                : 'text-[14px] leading-5 font-semibold',
+                        )}
+                    >
                         {auth.user.name}
                     </span>
-                    <span className="mt-0.5 block text-[12px] leading-[18px] text-tinta-2">
+                    <span
+                        className={cn(
+                            'mt-0.5 block text-[12px]',
+                            simple
+                                ? 'leading-[normal] text-tinta-3'
+                                : 'leading-[18px] text-tinta-2',
+                        )}
+                    >
                         {auth.user.rol ?? 'Sin rol'}
                     </span>
                 </span>
-                <Icono
-                    nombre="chevron-abajo"
-                    size={20}
-                    className="text-tinta-2"
-                />
+                {!simple && (
+                    <Icono
+                        nombre="chevron-abajo"
+                        size={20}
+                        className="text-tinta-2"
+                    />
+                )}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
                 <DropdownMenuItem asChild>
@@ -87,24 +109,31 @@ function MenuUsuario() {
 
 function Marco({
     barra,
-    alto = 'h-[100px]',
+    sistemas,
     children,
 }: {
     barra: ReactNode;
-    alto?: string;
+    /** Barra de la pantalla de sistemas: 76 px de alto y 48 px a los costados, de borde a borde. */
+    sistemas?: boolean;
     children: ReactNode;
 }) {
     useFlashToast();
 
     return (
         <div className="min-h-screen bg-fondo text-tinta">
+            {/* En el Figma el borde inferior va por dentro de la barra: el alto total es 100 (o 76). */}
             <header className="border-b border-linea bg-white">
-                <Contenedor
-                    className={cn('flex items-center justify-between', alto)}
-                >
-                    {barra}
-                    <MenuUsuario />
-                </Contenedor>
+                {sistemas ? (
+                    <div className="flex h-[75px] items-center justify-between px-12">
+                        {barra}
+                        <MenuUsuario simple />
+                    </div>
+                ) : (
+                    <Contenedor className="flex h-[99px] items-center justify-between">
+                        {barra}
+                        <MenuUsuario />
+                    </Contenedor>
+                )}
             </header>
             <main className="pb-16">
                 <Contenedor>{children}</Contenedor>
@@ -127,7 +156,7 @@ export function Logo({ className }: { className?: string }) {
 export function SistemasLayout({ children }: { children: ReactNode }) {
     return (
         <Marco
-            alto="h-[76px]"
+            sistemas
             barra={
                 <Link href={sistemas()} aria-label="Elegir sistema">
                     <Logo />
@@ -261,7 +290,7 @@ function ItemLateral({ item, sub }: { item: ItemMenu; sub?: boolean }) {
 
 function TituloGrupo({ children }: { children: ReactNode }) {
     return (
-        <p className="mt-5 pb-1.5 pl-3.5 text-[11px] leading-[17px] font-semibold tracking-[0.06em] text-tinta-3 uppercase">
+        <p className="mt-5 mb-1 pb-1.5 pl-3.5 text-[11px] leading-[17px] font-semibold tracking-[0.06em] text-tinta-3 uppercase">
             {children}
         </p>
     );
@@ -277,7 +306,7 @@ function MenuLateral({ titulo }: { titulo: string }) {
 
     return (
         <div className="flex h-full flex-col px-4 pt-6 pb-4">
-            <p className="pb-6 pl-2 text-[26px] leading-[31px] font-bold text-verde">
+            <p className="pb-6 pl-2 text-[26px] leading-[normal] font-bold text-verde">
                 {titulo}
             </p>
             <div className="border-t border-linea" />

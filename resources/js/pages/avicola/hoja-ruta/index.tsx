@@ -61,7 +61,7 @@ type Props = {
 };
 
 const COLOR: Record<string, string> = {
-    para_despachar: 'text-amber-700 bg-amber-700',
+    para_despachar: 'text-[#b8751a] bg-[#b8751a]',
     en_camino: 'text-blue-700 bg-blue-700',
     entregado: 'text-verde bg-verde',
 };
@@ -109,17 +109,13 @@ function SelectEstado({
     return (
         <label
             className={cn(
-                'relative inline-flex h-[34px] items-center gap-2 rounded-lg border border-linea bg-white pr-2.5 pl-3 text-[13px] font-medium whitespace-nowrap focus-within:border-verde',
+                'relative inline-flex h-[34px] items-center gap-2 rounded-lg border border-linea bg-white pr-2.5 pl-3 text-[13px] leading-[18px] font-medium whitespace-nowrap focus-within:border-verde',
                 texto,
             )}
         >
-            <span className={cn('size-1.5 rounded-full', punto)} />
+            <span className={cn('size-2 rounded-full', punto)} />
             {estados[pedido.estado] ?? pedido.estado}
-            <Icono
-                nombre="chevron-abajo"
-                size={16}
-                className="ml-1 text-tinta-2"
-            />
+            <Icono nombre="chevron-abajo" size={14} className="text-tinta-2" />
             <select
                 aria-label={`Estado del pedido ${numeroPedido(pedido.id)}`}
                 value={pedido.estado}
@@ -236,7 +232,7 @@ export default function HojaRutaIndex(props: Props) {
             />
             {!auth.user.es_chofer && props.tabsChofer.length > 0 && (
                 <Solapas
-                    className="mt-3.5"
+                    className="mt-6"
                     items={[
                         {
                             label: 'Todos',
@@ -263,6 +259,7 @@ export default function HojaRutaIndex(props: Props) {
                     />
                     <FechaFiltro
                         etiqueta="Entrega"
+                        icono="chevron-abajo"
                         valor={filtros.fecha}
                         onChange={(fecha) => filtrar({ fecha })}
                         className="w-[240px]"
@@ -293,7 +290,7 @@ export default function HojaRutaIndex(props: Props) {
                     />
                 </Herramientas>
                 {seleccion.length > 0 && (
-                    <div className="flex h-[34px] items-center gap-3 border-b border-linea bg-verde-50 px-4 text-[13px] leading-[17px]">
+                    <div className="flex h-10 items-center gap-3 bg-verde-50 px-4 text-[13px] leading-[normal]">
                         <span className="font-semibold text-verde-texto">
                             {plural(
                                 seleccion.length,
@@ -308,7 +305,7 @@ export default function HojaRutaIndex(props: Props) {
                         <button
                             type="button"
                             onClick={() => setElegidos([])}
-                            className="ml-auto cursor-pointer font-semibold text-verde-texto underline"
+                            className="ml-auto cursor-pointer font-semibold text-verde underline"
                         >
                             Limpiar selección
                         </button>
@@ -317,7 +314,8 @@ export default function HojaRutaIndex(props: Props) {
                 <Tabla>
                     <thead>
                         <tr>
-                            <Th className="w-[46px] pr-0">
+                            {/* Anchos del Figma (56/100/300/360/200/160/160 de 1678) en proporción. */}
+                            <Th className="w-[3.34%] pr-0">
                                 {editable &&
                                     !auth.user.es_chofer &&
                                     disponibles.length > 0 && (
@@ -340,12 +338,12 @@ export default function HojaRutaIndex(props: Props) {
                                         />
                                     )}
                             </Th>
-                            <Th>N° pedido</Th>
-                            <Th>Cliente</Th>
-                            <Th>Dirección de entrega</Th>
-                            <Th>Horario de atención</Th>
-                            <Th>Pallets</Th>
-                            <Th>Cajones</Th>
+                            <Th className="w-[5.96%]">N° pedido</Th>
+                            <Th className="w-[17.88%]">Cliente</Th>
+                            <Th className="w-[21.45%]">Dirección de entrega</Th>
+                            <Th className="w-[11.92%]">Horario de atención</Th>
+                            <Th className="w-[9.54%]">Pallets</Th>
+                            <Th className="w-[9.54%]">Cajones</Th>
                             <Th>Estado</Th>
                         </tr>
                     </thead>
@@ -390,8 +388,11 @@ export default function HojaRutaIndex(props: Props) {
                                     </Td>
                                     <Td>
                                         <span className="flex items-center gap-3">
-                                            <Sigla texto={p.cliente.nombre} />
-                                            <span className="max-w-[140px] min-w-0">
+                                            <Sigla
+                                                texto={p.cliente.nombre}
+                                                className="w-9 text-[12px] leading-4"
+                                            />
+                                            <span className="max-w-[160px] min-w-0">
                                                 <span className="block truncate font-semibold">
                                                     {p.cliente.nombre}
                                                 </span>
@@ -414,7 +415,7 @@ export default function HojaRutaIndex(props: Props) {
                                                 .join(', ')}
                                         </span>
                                     </Td>
-                                    <Td className="whitespace-nowrap">
+                                    <Td className="font-medium whitespace-nowrap text-grafito">
                                         {horario(
                                             p.cliente.horario_desde,
                                             p.cliente.horario_hasta,
@@ -428,6 +429,7 @@ export default function HojaRutaIndex(props: Props) {
                                                     ? 'pallet'
                                                     : 'pallets'
                                             }
+                                            guion="text-tinta"
                                         />
                                     </Td>
                                     <Td>
@@ -438,6 +440,7 @@ export default function HojaRutaIndex(props: Props) {
                                                     ? 'cajón'
                                                     : 'cajones'
                                             }
+                                            guion="text-tinta"
                                         />
                                     </Td>
                                     <Td>

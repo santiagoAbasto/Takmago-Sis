@@ -240,6 +240,7 @@ export default function Usuarios({ usuarios, roles, depositos }: Props) {
             <Tarjeta className="mt-6">
                 <Herramientas>
                     <Buscador
+                        className="w-[544px]"
                         valor={q}
                         onBuscar={setQ}
                         placeholder="Buscar por nombre o email..."
@@ -255,7 +256,7 @@ export default function Usuarios({ usuarios, roles, depositos }: Props) {
                             })),
                         ]}
                         onChange={setRol}
-                        className="w-[190px]"
+                        className="w-[260px]"
                     />
                     <SelectFiltro
                         etiqueta="Estado"
@@ -266,26 +267,26 @@ export default function Usuarios({ usuarios, roles, depositos }: Props) {
                             { valor: 'false', label: 'Inactivos' },
                         ]}
                         onChange={setEstado}
-                        className="w-[190px]"
+                        className="w-[260px]"
                     />
                     <SelectFiltro
                         etiqueta="Depósito"
                         valor={deposito}
                         opciones={opcionesDeposito(depositos)}
                         onChange={setDeposito}
-                        className="w-[190px]"
+                        className="w-[260px]"
                     />
                 </Herramientas>
                 <Tabla>
                     <thead>
                         <tr>
-                            <Th>Usuario</Th>
-                            <Th>Rol</Th>
-                            <Th>Depósito</Th>
-                            <Th>Turno</Th>
-                            <Th>Último acceso</Th>
-                            <Th>Estado</Th>
-                            <Th className="w-[90px]" />
+                            <Th className="w-[23.84%]">Usuario</Th>
+                            <Th className="w-[17.88%]">Rol</Th>
+                            <Th className="w-[10.73%]">Depósito</Th>
+                            <Th className="w-[9.54%]">Turno</Th>
+                            <Th className="w-[13.11%]">Último acceso</Th>
+                            <Th className="w-[13.11%]">Estado</Th>
+                            <Th />
                         </tr>
                     </thead>
                     <tbody>
@@ -306,7 +307,7 @@ export default function Usuarios({ usuarios, roles, depositos }: Props) {
                                         <span className="flex items-center gap-3">
                                             <span
                                                 className={cn(
-                                                    'inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
+                                                    'inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[12px] leading-4 font-semibold',
                                                     color,
                                                 )}
                                             >
@@ -328,10 +329,10 @@ export default function Usuarios({ usuarios, roles, depositos }: Props) {
                                         </Badge>
                                     </Td>
                                     <Td>
-                                        <span className="flex items-center gap-2">
+                                        <span className="flex items-center gap-2 text-grafito">
                                             <Icono
                                                 nombre="deposito"
-                                                size={18}
+                                                size={16}
                                                 className="text-tinta-2"
                                             />
                                             {u.deposito?.nombre ?? 'Todos'}
@@ -352,7 +353,9 @@ export default function Usuarios({ usuarios, roles, depositos }: Props) {
                                     </Td>
                                     <Td>
                                         {u.ultimo_acceso_at ? (
-                                            cuando(u.ultimo_acceso_at)
+                                            <span className="text-grafito">
+                                                {cuando(u.ultimo_acceso_at)}
+                                            </span>
                                         ) : (
                                             <span className="text-tinta-3">
                                                 Nunca
@@ -374,7 +377,7 @@ export default function Usuarios({ usuarios, roles, depositos }: Props) {
                                             }
                                         />
                                     </Td>
-                                    <Td className="pr-4 text-right whitespace-nowrap">
+                                    <Td className="pr-5 text-right whitespace-nowrap">
                                         {editable && (
                                             <span className="inline-flex items-center gap-4">
                                                 <BotonIcono

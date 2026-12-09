@@ -21,12 +21,17 @@ export default function PasswordInput({
                 <Icono
                     nombre="candado"
                     size={18}
-                    className="absolute top-1/2 left-3.5 -translate-y-1/2 text-tinta-3"
+                    className="absolute top-1/2 left-[15px] -translate-y-1/2 text-tinta-3"
                 />
             )}
             <input
                 type={visible ? 'text' : 'password'}
-                className={cn(INPUT, 'pr-11', conCandado && 'pl-10', className)}
+                className={cn(
+                    INPUT,
+                    'pr-11',
+                    conCandado && 'pl-[42px]',
+                    className,
+                )}
                 ref={ref}
                 {...props}
             />

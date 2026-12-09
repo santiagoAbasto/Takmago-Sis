@@ -16,7 +16,6 @@ import {
 } from '@/components/takmago/ui';
 import type { Producto } from '@/lib/avicola';
 import {
-    COLOR_CATEGORIA,
     desglose,
     diaSemana,
     fecha,
@@ -57,7 +56,7 @@ function CampoFecha({
     onChange: (v: string) => void;
 }) {
     return (
-        <Campo label={label} className="w-[200px]">
+        <Campo label={label} className="w-[220px]">
             <span className="relative block">
                 <Icono
                     nombre="calendario"
@@ -136,6 +135,7 @@ export default function Reporte({ filtros, filas, productos }: Props) {
             <Encabezado
                 titulo="Reporte"
                 bajada="Ventas vs stock para decidir precios de productos que vencen rápido"
+                accionesAbajo
                 acciones={
                     <Boton
                         variante="secundario"
@@ -167,7 +167,7 @@ export default function Reporte({ filtros, filas, productos }: Props) {
                     valor={f.hasta}
                     onChange={(hasta) => setF({ ...f, hasta })}
                 />
-                <Campo label="Producto" className="w-[240px]">
+                <Campo label="Producto" className="w-[260px]">
                     <span className="relative block">
                         <Icono
                             nombre="productos"
@@ -196,10 +196,11 @@ export default function Reporte({ filtros, filas, productos }: Props) {
                     </span>
                 </Campo>
                 <div>
-                    <span className="mb-2 block text-[14px] leading-[19px] font-medium text-tinta">
+                    <span className="mb-2 block text-[14px] leading-[normal] font-medium text-tinta">
                         Vista
                     </span>
                     <Segmento<Vista>
+                        grande
                         valor={vista}
                         opciones={[
                             { valor: 'diaria', label: 'Diaria' },
@@ -210,7 +211,7 @@ export default function Reporte({ filtros, filas, productos }: Props) {
                 </div>
                 <Boton
                     icono="check"
-                    className="mb-[5px] ml-auto"
+                    className="ml-auto"
                     onClick={() => aplicar()}
                 >
                     Aplicar filtros
@@ -223,22 +224,29 @@ export default function Reporte({ filtros, filas, productos }: Props) {
                     titulo={`${ventasDe} vs stock actual`}
                     bajada={bajada}
                     acciones={
-                        <span className="flex items-center gap-4 text-[12px] text-tinta-2">
-                            <span className="flex items-center gap-1.5">
-                                <span className="size-2 rounded-sm bg-borde" />{' '}
-                                Stock actual
+                        <span className="flex items-center gap-6">
+                            <span className="flex items-center gap-4 text-[12px] leading-4 font-medium text-tinta-2">
+                                <span className="flex items-center gap-1.5">
+                                    <span className="size-2.5 rounded-[3px] bg-borde" />{' '}
+                                    Stock actual
+                                </span>
+                                <span className="flex items-center gap-1.5">
+                                    <span className="size-2.5 rounded-[3px] bg-verde" />{' '}
+                                    {ventasDe}
+                                </span>
                             </span>
-                            <span className="flex items-center gap-1.5">
-                                <span className="size-2 rounded-sm bg-verde" />{' '}
-                                {ventasDe}
-                            </span>
+                            <Segmento<Vista>
+                                valor={vista}
+                                opciones={[
+                                    { valor: 'diaria', label: 'Diario' },
+                                    { valor: 'mensual', label: 'Mensual' },
+                                ]}
+                                onChange={cambiarVista}
+                            />
                         </span>
                     }
                 />
-                <div
-                    className="mt-6 flex items-end border-b border-linea"
-                    style={{ height: ALTO + 4 }}
-                >
+                <div className="mt-3 flex h-[224px] items-end border-b border-linea">
                     {filas.map((r) => {
                         const p = porId.get(r.producto_id);
 
@@ -270,7 +278,7 @@ export default function Reporte({ filtros, filas, productos }: Props) {
                         );
                     })}
                 </div>
-                <div className="mt-2 flex">
+                <div className="mt-3 flex">
                     {filas.map((r) => {
                         const p = porId.get(r.producto_id);
 
@@ -280,20 +288,17 @@ export default function Reporte({ filtros, filas, productos }: Props) {
                                 className="flex flex-1 justify-center"
                             >
                                 {p && (
-                                    <span
-                                        className={cn(
-                                            'inline-flex h-[22px] min-w-8 items-center justify-center rounded-md px-1.5 text-[11px] font-bold',
-                                            COLOR_CATEGORIA[p.categoria],
-                                        )}
-                                    >
-                                        {p.codigo}
-                                    </span>
+                                    <Chip
+                                        codigo={p.codigo}
+                                        categoria={p.categoria}
+                                        className="h-7 min-w-10 text-[12px] leading-4"
+                                    />
                                 )}
                             </div>
                         );
                     })}
                 </div>
-                <p className="mt-4 text-[12px] leading-4 text-tinta-2">
+                <p className="mt-3 text-[13px] leading-[17px] text-tinta-2">
                     Barras grises: stock actual · barras verdes: lo que ya está
                     vendido {deManana ? 'para mañana' : 'en el período'}.
                 </p>
@@ -307,10 +312,10 @@ export default function Reporte({ filtros, filas, productos }: Props) {
                 <div className="overflow-x-auto">
                     <table className="w-full text-[14px] text-tinta">
                         <thead className="bg-cabecera text-[11px] leading-[14px] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
-                            <tr className="h-[22px]">
+                            <tr className="h-7">
                                 <th
                                     rowSpan={2}
-                                    className="border-b border-linea pl-4 text-left"
+                                    className="w-[24.91%] border-b border-linea pr-2 pl-4 text-left font-semibold"
                                 >
                                     Producto
                                 </th>
@@ -319,24 +324,24 @@ export default function Reporte({ filtros, filas, productos }: Props) {
                                         <th
                                             key={g}
                                             colSpan={2}
-                                            className="border-b border-l border-linea-suave font-semibold"
+                                            className="border-b border-l border-linea pr-2 pl-4 font-semibold"
                                         >
                                             {g}
                                         </th>
                                     ),
                                 )}
                             </tr>
-                            <tr className="h-[22px] text-[10px]">
+                            <tr className="h-7 text-tinta-3/80">
                                 {[0, 1, 2].flatMap((g) => [
                                     <th
                                         key={`${g}p`}
-                                        className="border-b border-l border-linea pr-2 text-right"
+                                        className="w-[12.51%] border-b border-l border-linea pr-2 text-right font-semibold"
                                     >
                                         Pallets
                                     </th>,
                                     <th
                                         key={`${g}c`}
-                                        className="border-b border-linea pr-4 text-right"
+                                        className="w-[12.51%] border-b border-linea pr-2 text-right font-semibold"
                                     >
                                         Cajones
                                     </th>,
@@ -350,13 +355,18 @@ export default function Reporte({ filtros, filas, productos }: Props) {
                                 const st = desglose(r.stock, cpp);
                                 const ve = desglose(r.ventas, cpp);
                                 const so = desglose(r.stock - r.ventas, cpp);
-                                const celda = (n: number, borde = false) => (
+                                const celda = (
+                                    n: number,
+                                    borde = false,
+                                    fuerte = false,
+                                ) => (
                                     <td
                                         className={cn(
-                                            'pr-2 text-right font-semibold tabular-nums',
-                                            borde
-                                                ? 'border-l border-linea'
-                                                : 'pr-4',
+                                            'pr-2 text-right leading-[18px] tabular-nums',
+                                            fuerte
+                                                ? 'font-bold'
+                                                : 'font-semibold',
+                                            borde && 'border-l border-linea',
                                             n < 0 && 'text-red-700',
                                         )}
                                     >
@@ -367,22 +377,21 @@ export default function Reporte({ filtros, filas, productos }: Props) {
                                 return (
                                     <tr
                                         key={r.producto_id}
-                                        className="h-[52px] border-b border-linea-suave"
+                                        className="h-16 border-b border-linea-suave"
                                     >
-                                        <td className="pl-4">
-                                            <span className="flex items-center gap-2.5">
+                                        <td className="pr-2 pl-4">
+                                            <span className="flex items-center gap-3">
                                                 {p && (
                                                     <Chip
                                                         codigo={p.codigo}
                                                         categoria={p.categoria}
-                                                        className="h-9 w-9 text-[11px]"
                                                     />
                                                 )}
                                                 <span>
-                                                    <span className="block text-[13px] font-semibold">
+                                                    <span className="block leading-[18px] font-semibold">
                                                         {p?.nombre}
                                                     </span>
-                                                    <span className="block text-[11px] leading-4 text-tinta-2">
+                                                    <span className="mt-0.5 block text-[12px] leading-4 text-tinta-2">
                                                         {p?.descripcion}
                                                     </span>
                                                 </span>
@@ -392,8 +401,8 @@ export default function Reporte({ filtros, filas, productos }: Props) {
                                         {celda(st.cajones)}
                                         {celda(ve.pallets, true)}
                                         {celda(ve.cajones)}
-                                        {celda(so.pallets, true)}
-                                        {celda(so.cajones)}
+                                        {celda(so.pallets, true, true)}
+                                        {celda(so.cajones, false, true)}
                                     </tr>
                                 );
                             })}

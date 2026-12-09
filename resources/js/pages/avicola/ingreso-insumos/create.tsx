@@ -56,13 +56,13 @@ function Ficha({
             title={insumo.codigo}
             onClick={onClick}
             className={cn(
-                'flex h-[50px] cursor-pointer items-center gap-2.5 rounded-[10px] bg-white py-2 pr-3.5 pl-3 text-left transition-colors',
+                'flex h-[60px] cursor-pointer items-center gap-2.5 rounded-[10px] bg-white pr-[17px] pl-[15px] text-left transition-colors',
                 elegido
-                    ? 'bg-verde-50 ring-2 ring-verde ring-inset'
-                    : 'ring-1 ring-borde ring-inset hover:bg-cabecera',
+                    ? 'bg-verde-50 ring-[1.5px] ring-verde ring-inset'
+                    : 'ring-1 ring-linea ring-inset hover:bg-cabecera',
             )}
         >
-            <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-md bg-gris px-1.5 text-[12px] leading-4 font-bold text-grafito">
+            <span className="inline-flex h-9 min-w-10 items-center justify-center rounded-lg bg-gris px-1 text-[13px] leading-[17px] font-bold text-grafito">
                 {SIGLA[insumo.categoria] ?? insumo.codigo}
             </span>
             <span
@@ -157,10 +157,10 @@ export default function IngresoInsumosCreate({
                         return (
                             lista.length > 0 && (
                                 <div key={c}>
-                                    <p className="mb-2.5 text-[11px] leading-[14px] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
+                                    <p className="mb-3 text-[11px] leading-[14px] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
                                         {c}
                                     </p>
-                                    <div className="flex flex-wrap gap-2.5">
+                                    <div className="flex flex-wrap gap-3">
                                         {lista.map((i) => (
                                             <Ficha
                                                 key={i.id}
@@ -224,7 +224,7 @@ export default function IngresoInsumosCreate({
                             <button
                                 type="button"
                                 onClick={() => reset('insumo_id', 'cantidad')}
-                                className="h-12 w-40 cursor-pointer rounded-lg border border-borde bg-white text-[13px] font-medium text-grafito hover:bg-cabecera"
+                                className="h-12 w-40 cursor-pointer rounded-lg border border-borde bg-white text-[13px] leading-[17px] font-medium text-grafito hover:bg-cabecera"
                             >
                                 Cancelar
                             </button>

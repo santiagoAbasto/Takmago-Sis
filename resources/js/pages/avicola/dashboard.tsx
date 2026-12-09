@@ -3,7 +3,6 @@ import { Icono } from '@/components/takmago/icono';
 import type { NombreIcono } from '@/components/takmago/icono';
 import {
     Chip,
-    Cifra,
     Encabezado,
     FechaFiltro,
     Pie,
@@ -171,7 +170,7 @@ function Barras({
                                 <Chip
                                     codigo={p.codigo}
                                     categoria={p.categoria}
-                                    className="h-[22px] min-w-[34px] rounded-md text-[11px]"
+                                    className="h-7 min-w-10 text-[12px] leading-4"
                                 />
                             )}
                         </div>
@@ -213,6 +212,7 @@ export default function Dashboard(props: Props) {
             <Encabezado
                 titulo="Dashboard"
                 bajada={`${fechaLarga(hoy)} · así viene el galpón hoy`}
+                accionesAbajo
                 acciones={
                     <>
                         <span className="mr-1 text-[13px] leading-[17px] text-tinta-2">
@@ -262,10 +262,11 @@ export default function Dashboard(props: Props) {
             <Tarjeta className="mt-6 p-6">
                 <TarjetaTitulo
                     sinRelleno
+                    accionesArriba
                     titulo="Productos por vencer"
                     bajada="Stock que lleva varios días en depósito. Conviene despachar primero lo más viejo."
                     acciones={
-                        <span className="flex gap-4 self-start text-tinta-2">
+                        <span className="flex gap-4 text-tinta-2">
                             <Leyenda
                                 color="bg-amber-700"
                                 texto="3 a 4 días en stock"
@@ -287,7 +288,7 @@ export default function Dashboard(props: Props) {
                                 <div
                                     key={v.producto_id}
                                     className={cn(
-                                        'flex h-[54px] items-center gap-3 rounded-[10px] border-l-4 pr-4 pl-3',
+                                        'flex items-center gap-3 rounded-[10px] border-l-4 py-2.5 pr-4 pl-3',
                                         rojo
                                             ? 'border-red-700 bg-red-100'
                                             : 'border-amber-700 bg-amber-100',
@@ -295,7 +296,7 @@ export default function Dashboard(props: Props) {
                                 >
                                     <span
                                         className={cn(
-                                            'inline-flex h-8 min-w-10 items-center justify-center rounded-md bg-white px-1 text-[12px] leading-[15px] font-bold',
+                                            'inline-flex h-8 min-w-10 items-center justify-center rounded-md bg-white px-1 text-[12px] leading-[normal] font-bold',
                                             rojo
                                                 ? 'text-red-700'
                                                 : 'text-amber-700',
@@ -304,12 +305,12 @@ export default function Dashboard(props: Props) {
                                         {p?.codigo}
                                     </span>
                                     <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-[14px] leading-[17px] font-semibold text-tinta">
+                                        <span className="block truncate text-[14px] leading-[normal] font-semibold text-tinta">
                                             {p?.nombre}
                                         </span>
                                         <span
                                             className={cn(
-                                                'mt-0.5 block text-[12px] leading-[15px]',
+                                                'mt-0.5 block text-[12px] leading-[normal]',
                                                 rojo
                                                     ? 'text-red-700'
                                                     : 'text-amber-700',
@@ -320,7 +321,7 @@ export default function Dashboard(props: Props) {
                                             stock
                                         </span>
                                     </span>
-                                    <span className="text-[14px] leading-[17px] font-semibold whitespace-nowrap text-tinta">
+                                    <span className="text-[14px] leading-[normal] font-semibold whitespace-nowrap text-tinta">
                                         {unidades(Number(v.cajones), p)}
                                     </span>
                                 </div>
@@ -372,7 +373,7 @@ export default function Dashboard(props: Props) {
                                 valor={String(filtros.dep_pedidos ?? '')}
                                 opciones={opcionesDeposito(props.depositos)}
                                 onChange={(v) => filtrar({ dep_pedidos: v })}
-                                className="w-[220px]"
+                                className="w-[300px]"
                             />
                         </>
                     }
@@ -381,9 +382,11 @@ export default function Dashboard(props: Props) {
                     <thead>
                         <tr>
                             <Th className="w-[400px]">Cliente</Th>
-                            <Th className="w-[170px]">Pedidos</Th>
-                            <Th className="w-[170px]">Cajones</Th>
-                            <Th className="w-[170px]">% del total</Th>
+                            <Th className="w-[170px] text-right">Pedidos</Th>
+                            <Th className="w-[170px] text-right">Cajones</Th>
+                            <Th className="w-[170px] text-right">
+                                % del total
+                            </Th>
                             <Th />
                         </tr>
                     </thead>
@@ -403,27 +406,13 @@ export default function Dashboard(props: Props) {
                                         </span>
                                     </span>
                                 </Td>
-                                <Td>
-                                    <Cifra
-                                        valor={Number(c.pedidos)}
-                                        unidad={
-                                            Number(c.pedidos) === 1
-                                                ? 'pedido'
-                                                : 'pedidos'
-                                        }
-                                    />
+                                <Td className="text-right font-semibold">
+                                    {fmt(Number(c.pedidos))}
                                 </Td>
-                                <Td>
-                                    <Cifra
-                                        valor={Number(c.cajones)}
-                                        unidad={
-                                            Number(c.cajones) === 1
-                                                ? 'cajón'
-                                                : 'cajones'
-                                        }
-                                    />
+                                <Td className="text-right font-semibold">
+                                    {fmt(Number(c.cajones))}
                                 </Td>
-                                <Td className="font-semibold">
+                                <Td className="text-right font-bold">
                                     {porcentaje(
                                         Number(c.cajones),
                                         totalCajones,

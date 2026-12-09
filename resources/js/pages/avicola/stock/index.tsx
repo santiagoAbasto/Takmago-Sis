@@ -65,7 +65,7 @@ const ORDEN = [
     { valor: 'stock', label: 'Más stock' },
     { valor: 'antiguedad', label: 'Más antiguo' },
 ];
-const NUM = 'text-right tabular-nums';
+const NUM = 'text-right';
 const CAMPO =
     'h-9 w-20 rounded-lg border-[1.5px] border-verde bg-white px-3 text-right text-[14px] font-semibold text-tinta outline-none';
 
@@ -206,8 +206,9 @@ export default function StockIndex({
             <Encabezado
                 titulo="Stock"
                 bajada={`${plural(productos.length, 'producto', 'productos')} · ${palletsYCajones(totales)} disponibles`}
+                accionesAbajo
                 acciones={
-                    <span className="self-end text-[13px] leading-[17px] text-tinta-2">
+                    <span className="text-[13px] leading-[17px] text-tinta-2">
                         Actualizado hoy, {actualizado}
                     </span>
                 }
@@ -229,7 +230,7 @@ export default function StockIndex({
                 ]}
             />
             <Solapas
-                className="mt-3.5"
+                className="mt-6"
                 items={[
                     {
                         label: 'Todos',
@@ -258,22 +259,23 @@ export default function StockIndex({
                         valor={orden}
                         opciones={ORDEN}
                         onChange={setOrden}
-                        className="w-[200px]"
+                        className="w-[240px]"
                     />
                 </Herramientas>
                 <Tabla>
                     <thead>
                         <tr>
-                            <Th>Producto</Th>
-                            <Th className={cn(NUM, 'w-[120px]')}>
+                            {/* Anchos del Figma (600/180/180/200/300 de 1678) en proporción, para que se mantengan a 1366. */}
+                            <Th className="w-[35.76%]">Producto</Th>
+                            <Th className={cn(NUM, 'w-[10.73%]')}>
                                 Total pallets
                             </Th>
-                            <Th className={cn(NUM, 'w-[110px]')}>Cajones</Th>
-                            <Th className={cn(NUM, 'w-[140px]')}>
+                            <Th className={cn(NUM, 'w-[10.73%]')}>Cajones</Th>
+                            <Th className={cn(NUM, 'w-[11.92%]')}>
                                 Total en cajones
                             </Th>
-                            <Th className="w-[210px]">Último movimiento</Th>
-                            <Th className="w-[190px]" />
+                            <Th className="w-[17.88%]">Último movimiento</Th>
+                            <Th />
                         </tr>
                     </thead>
                     <tbody>
@@ -334,7 +336,6 @@ export default function StockIndex({
                                                     <Chip
                                                         codigo={p.codigo}
                                                         categoria={p.categoria}
-                                                        className="w-11 text-[13px]"
                                                     />
                                                     <span className="min-w-0">
                                                         <span
@@ -351,7 +352,7 @@ export default function StockIndex({
                                                         </span>
                                                     </span>
                                                     {vence && masViejo && (
-                                                        <span className="inline-flex h-[23px] items-center gap-1.5 rounded-full bg-red-100 pr-2.5 pl-2 text-[12px] leading-[15px] font-semibold whitespace-nowrap text-red-700">
+                                                        <span className="inline-flex h-[23px] items-center gap-1.5 rounded-full bg-red-100 pr-2.5 pl-2 text-[12px] leading-[normal] font-semibold whitespace-nowrap text-red-700">
                                                             <Icono
                                                                 nombre="calendario"
                                                                 size={12}
@@ -535,21 +536,21 @@ export default function StockIndex({
                                         </tr>
                                         {abierto && (
                                             <>
-                                                <tr className="bg-gris">
-                                                    <th className="h-[34px] pl-[100px] text-left text-[11px] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
+                                                <tr className="border-b border-linea-suave bg-gris">
+                                                    <th className="h-[34px] pl-[100px] text-left text-[11px] leading-[normal] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
                                                         Fecha de producción
                                                     </th>
-                                                    <th className="pr-2 pl-4 text-right text-[11px] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
+                                                    <th className="pr-2 pl-4 text-right text-[11px] leading-[normal] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
                                                         Total pallets
                                                     </th>
-                                                    <th className="pr-2 pl-4 text-right text-[11px] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
+                                                    <th className="pr-2 pl-4 text-right text-[11px] leading-[normal] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
                                                         Cajones
                                                     </th>
-                                                    <th className="pr-2 pl-4 text-right text-[11px] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
+                                                    <th className="pr-2 pl-4 text-right text-[11px] leading-[normal] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
                                                         Total en cajones
                                                     </th>
                                                     <th
-                                                        className="pl-4 text-left text-[11px] font-semibold tracking-[0.04em] text-tinta-3 uppercase"
+                                                        className="pl-4 text-left text-[11px] leading-[normal] font-semibold tracking-[0.04em] text-tinta-3 uppercase"
                                                         colSpan={2}
                                                     >
                                                         Días en stock
@@ -574,7 +575,7 @@ export default function StockIndex({
                                                                     'h-[52px] border-b border-linea-suave',
                                                                     rojo
                                                                         ? 'bg-red-100'
-                                                                        : 'bg-cabecera',
+                                                                        : 'bg-gris',
                                                                 )}
                                                             >
                                                                 <td className="pl-[100px]">
@@ -592,7 +593,7 @@ export default function StockIndex({
                                                                         />
                                                                         <span
                                                                             className={cn(
-                                                                                'text-[14px] font-semibold',
+                                                                                'text-[14px] leading-[normal] font-semibold',
                                                                                 rojo
                                                                                     ? 'text-red-700'
                                                                                     : 'text-tinta',
@@ -602,7 +603,7 @@ export default function StockIndex({
                                                                                 f,
                                                                             )}
                                                                         </span>
-                                                                        <span className="text-[12px] text-tinta-2">
+                                                                        <span className="text-[12px] leading-[normal] text-tinta-2">
                                                                             {dias ===
                                                                             0
                                                                                 ? 'Hoy'
@@ -615,7 +616,7 @@ export default function StockIndex({
                                                                 <td
                                                                     className={cn(
                                                                         NUM,
-                                                                        'pr-2 pl-4 text-[14px] font-semibold',
+                                                                        'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
                                                                     )}
                                                                 >
                                                                     {fmt(
@@ -625,7 +626,7 @@ export default function StockIndex({
                                                                 <td
                                                                     className={cn(
                                                                         NUM,
-                                                                        'pr-2 pl-4 text-[14px] font-semibold',
+                                                                        'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
                                                                     )}
                                                                 >
                                                                     {fmt(
@@ -635,7 +636,7 @@ export default function StockIndex({
                                                                 <td
                                                                     className={cn(
                                                                         NUM,
-                                                                        'pr-2 pl-4 text-[14px] font-semibold',
+                                                                        'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
                                                                     )}
                                                                 >
                                                                     {fmt(
@@ -675,7 +676,7 @@ export default function StockIndex({
                                                     },
                                                 )}
                                                 {!porFecha.length && (
-                                                    <tr className="bg-cabecera">
+                                                    <tr className="bg-gris">
                                                         <td
                                                             colSpan={6}
                                                             className="h-[52px] pl-[100px] text-[13px] text-tinta-2"

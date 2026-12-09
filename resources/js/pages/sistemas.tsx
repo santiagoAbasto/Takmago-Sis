@@ -43,28 +43,28 @@ function Tarjeta({ s }: { s: Sistema }) {
         <>
             <span
                 className={cn(
-                    'inline-flex size-[68px] items-center justify-center rounded-[14px]',
+                    'inline-flex size-[68px] items-center justify-center rounded-[18px]',
                     s.fondo,
                     s.color,
                 )}
             >
-                <Icono nombre={s.icono} size={28} />
+                <Icono nombre={s.icono} size={34} />
             </span>
-            <h2 className="mt-6 text-[22px] leading-7 font-semibold text-tinta">
+            <h2 className="mt-[18px] text-[22px] leading-[normal] font-semibold text-tinta">
                 {s.titulo}
             </h2>
-            <p className="mt-4 text-[15px] leading-[23px] text-tinta-2">
+            <p className="mt-[18px] text-[15px] leading-[22.5px] text-tinta-2">
                 {s.texto}
             </p>
             <span
                 className={cn(
-                    'mt-6 inline-flex items-center gap-2 text-[15px] font-semibold',
+                    'mt-6 inline-flex items-center gap-1.5 text-[15px] leading-[normal] font-semibold',
                     s.href ? s.color : 'text-tinta-3',
                 )}
             >
                 {s.href ? (
                     <>
-                        Ingresar <Icono nombre="flecha-derecha" size={16} />
+                        Ingresar <Icono nombre="flecha-derecha" size={18} />
                     </>
                 ) : (
                     'Próximamente'
@@ -73,14 +73,14 @@ function Tarjeta({ s }: { s: Sistema }) {
         </>
     );
     const clases =
-        'block rounded-2xl border border-linea bg-white p-[30px] text-left';
+        'block w-[380px] rounded-[20px] border border-linea bg-white p-[30px] text-left shadow-[0_10px_28px_-6px_rgba(16,24,40,0.06)]';
 
     return s.href ? (
         <Link
             href={s.href}
             className={cn(
                 clases,
-                'transition-shadow hover:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.18)]',
+                'transition-shadow hover:shadow-[0_12px_32px_-8px_rgba(16,24,40,0.14)]',
             )}
         >
             {cuerpo}
@@ -99,15 +99,16 @@ export default function Sistemas() {
     return (
         <>
             <Head title="Elegí un sistema" />
-            <div className="flex min-h-[calc(100vh-100px-64px)] flex-col items-center justify-center pt-16">
-                <h1 className="text-center text-[40px] leading-[48px] font-bold tracking-[-0.02em] text-tinta">
+            {/* El bloque queda centrado en el alto que deja la barra (el -mb compensa el pb-16 del layout). */}
+            <div className="-mb-16 flex min-h-[calc(100vh-76px)] flex-col items-center justify-center">
+                <h1 className="text-center text-[40px] leading-[normal] font-bold text-tinta">
                     Elegí un sistema para ingresar
                 </h1>
-                <p className="mt-3.5 max-w-[640px] text-center text-[17px] leading-[22px] text-tinta-2">
+                <p className="mt-3.5 w-[640px] max-w-full text-center text-[18px] leading-[normal] text-tinta-2">
                     Bienvenido de nuevo, {nombre}. Seleccioná con qué sistema
                     querés trabajar hoy.
                 </p>
-                <div className="mt-[52px] grid w-full grid-cols-3 gap-7">
+                <div className="mt-[52px] flex gap-7">
                     {SISTEMAS.map((s) => (
                         <Tarjeta key={s.titulo} s={s} />
                     ))}

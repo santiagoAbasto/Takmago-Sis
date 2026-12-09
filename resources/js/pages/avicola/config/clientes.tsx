@@ -257,6 +257,7 @@ export default function Clientes({ clientes }: { clientes: Fila[] }) {
             <Tarjeta className="mt-6">
                 <Herramientas>
                     <Buscador
+                        className="w-[544px]"
                         valor={q}
                         onBuscar={setQ}
                         placeholder="Buscar cliente..."
@@ -265,14 +266,14 @@ export default function Clientes({ clientes }: { clientes: Fila[] }) {
                 <Tabla>
                     <thead>
                         <tr>
-                            <Th>Cliente</Th>
-                            <Th>Dirección</Th>
-                            <Th>Localidad</Th>
-                            <Th>Provincia</Th>
-                            <Th>Horario de atención</Th>
-                            <Th>Último pedido</Th>
-                            <Th>Estado</Th>
-                            <Th className="w-[90px]" />
+                            <Th className="w-[19.67%]">Cliente</Th>
+                            <Th className="w-[15.49%]">Dirección</Th>
+                            <Th className="w-[10.13%]">Localidad</Th>
+                            <Th className="w-[10.13%]">Provincia</Th>
+                            <Th className="w-[10.73%]">Horario de atención</Th>
+                            <Th className="w-[12.51%]">Último pedido</Th>
+                            <Th className="w-[11.92%]">Estado</Th>
+                            <Th />
                         </tr>
                     </thead>
                     <tbody>
@@ -280,6 +281,7 @@ export default function Clientes({ clientes }: { clientes: Fila[] }) {
                             <tr
                                 key={c.id}
                                 className={cn(
+                                    'h-[68px]',
                                     !c.activo && '[&>td>*]:opacity-50',
                                 )}
                             >
@@ -287,7 +289,7 @@ export default function Clientes({ clientes }: { clientes: Fila[] }) {
                                     <span className="flex items-center gap-3">
                                         <span
                                             className={cn(
-                                                'inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md text-[11px] font-bold',
+                                                'inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-[13px] leading-[17px] font-bold',
                                                 colorTipo(c.tipo),
                                             )}
                                         >
@@ -315,7 +317,7 @@ export default function Clientes({ clientes }: { clientes: Fila[] }) {
                                 <Td className="whitespace-nowrap text-grafito">
                                     {horario(c.horario_desde, c.horario_hasta)}
                                 </Td>
-                                <Td className="font-semibold">
+                                <Td className="font-medium">
                                     {c.ultimo_pedido ? (
                                         fecha(c.ultimo_pedido)
                                     ) : (
@@ -350,7 +352,7 @@ export default function Clientes({ clientes }: { clientes: Fila[] }) {
                                         }
                                     />
                                 </Td>
-                                <Td className="pr-4 text-right whitespace-nowrap">
+                                <Td className="pr-5 text-right whitespace-nowrap">
                                     {editable && (
                                         <span className="inline-flex items-center gap-4">
                                             <BotonIcono

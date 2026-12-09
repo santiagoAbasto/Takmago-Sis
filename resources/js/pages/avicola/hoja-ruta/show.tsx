@@ -9,6 +9,7 @@ import {
     TileLayer,
     Tooltip,
     useMap,
+    ZoomControl,
 } from 'react-leaflet';
 import { Icono } from '@/components/takmago/icono';
 import { Boton, Encabezado, Tarjeta } from '@/components/takmago/ui';
@@ -97,8 +98,8 @@ const icono = (texto: string, deposito = false) =>
     L.divIcon({
         className: '',
         html: `<span class="takmago-marcador${deposito ? ' takmago-marcador--deposito' : ''}">${texto}</span>`,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
+        iconSize: [38, 38],
+        iconAnchor: [19, 19],
     });
 
 function Encuadre({ puntos }: { puntos: [number, number][] }) {
@@ -125,13 +126,15 @@ function Mapa({ hoja, productos }: { hoja: Hoja; productos: Producto[] }) {
             : [];
 
     return (
-        <div className="relative h-[640px] border-t border-linea">
+        <div className="relative h-[760px]">
             <MapContainer
                 center={[-34.6, -58.9]}
                 zoom={9}
                 scrollWheelZoom={false}
+                zoomControl={false}
                 className="size-full"
             >
+                <ZoomControl position="topright" />
                 <TileLayer
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                     url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -194,13 +197,12 @@ function Mapa({ hoja, productos }: { hoja: Hoja; productos: Producto[] }) {
                     ) : null,
                 )}
             </MapContainer>
-            <div className="pointer-events-none absolute bottom-4 left-4 z-[400] rounded-lg bg-white px-3 py-2.5 text-[12px] leading-4 text-tinta shadow-[0_2px_6px_rgba(0,0,0,0.12)]">
+            <div className="pointer-events-none absolute bottom-4 left-4 z-[400] rounded-md bg-white px-3 py-2.5 text-[12px] leading-[normal] text-grafito shadow-[0_2px_6px_rgba(0,0,0,0.12)]">
                 <p className="flex items-center gap-2">
-                    <span className="h-[3px] w-5 rounded bg-verde" /> Recorrido
-                    de entrega
+                    <span className="h-1 w-6 bg-verde" /> Recorrido de entrega
                 </p>
                 <p className="mt-1.5 flex items-center gap-2">
-                    <span className="w-5 border-t-2 border-dashed border-tinta-3" />{' '}
+                    <span className="w-6 border-t-2 border-dashed border-[#8a8f99]" />{' '}
                     Regreso al depósito
                 </p>
             </div>
@@ -253,7 +255,7 @@ function Parada({
         <>
             <span
                 className={cn(
-                    'mt-0.5 inline-flex size-6 shrink-0 items-center justify-center text-[12px] font-bold text-white',
+                    'inline-flex size-7 shrink-0 items-center justify-center text-[13px] leading-[normal] font-semibold text-white',
                     letra
                         ? 'rounded-md bg-verde-oscuro'
                         : 'rounded-full bg-verde',
@@ -261,10 +263,8 @@ function Parada({
             >
                 {letra ?? numero}
             </span>
-            <div className="min-w-0 flex-1">
-                <p className="text-[14px] leading-[18px] font-semibold text-tinta">
-                    {titulo}
-                </p>
+            <div className="min-w-0 flex-1 leading-[normal]">
+                <p className="text-[15px] font-semibold text-tinta">{titulo}</p>
                 {children}
             </div>
         </>
@@ -385,9 +385,10 @@ export default function HojaRutaShow({
                 }
             />
 
-            <div className="mt-6 grid grid-cols-[minmax(0,1fr)_400px] items-start gap-6 print:block">
+            {/* Columna de la derecha: 520 de 1680 en el Figma, en proporción. */}
+            <div className="mt-6 grid grid-cols-[minmax(0,1fr)_30.95%] items-start gap-6 print:block">
                 <Tarjeta className="print:hidden">
-                    <div className="flex h-14 items-center justify-between px-6">
+                    <div className="flex h-[68px] items-center justify-between border-b border-linea-suave px-6">
                         <h2 className="text-[18px] leading-6 font-semibold text-tinta">
                             Recorrido
                         </h2>
@@ -427,13 +428,13 @@ export default function HojaRutaShow({
                                 ? 'Arrastrá las paradas para cambiar el orden. El recorrido se recalcula solo.'
                                 : 'Paradas en el orden en que se entregan.'}
                         </p>
-                        <ol className="mt-3">
-                            <li className="flex gap-3 border-b border-linea-suave py-3">
+                        <ol className="mt-2">
+                            <li className="flex gap-3 border-b border-linea-suave py-3.5">
                                 <Parada
                                     letra="D"
                                     titulo={`Salida · ${deposito.nombre}`}
                                 >
-                                    <p className="mt-0.5 text-[12px] leading-4 text-tinta-2">
+                                    <p className="mt-1 text-[13px] text-tinta-2">
                                         {direccionDeposito}
                                     </p>
                                 </Parada>
@@ -452,7 +453,7 @@ export default function HojaRutaShow({
                                         setArrastrado(null);
                                     }}
                                     className={cn(
-                                        'group flex gap-3 border-b border-linea-suave py-3',
+                                        'group flex gap-3 border-b border-linea-suave py-3.5',
                                         editable &&
                                             !despachada &&
                                             'cursor-grab',
@@ -463,7 +464,7 @@ export default function HojaRutaShow({
                                         numero={i + 1}
                                         titulo={p.cliente.nombre}
                                     >
-                                        <p className="mt-0.5 text-[12px] leading-4 text-tinta-2">
+                                        <p className="mt-1 text-[13px] text-tinta-2">
                                             {[
                                                 p.cliente.direccion,
                                                 p.cliente.localidad,
@@ -472,14 +473,14 @@ export default function HojaRutaShow({
                                                 .filter(Boolean)
                                                 .join(', ')}
                                         </p>
-                                        <p className="mt-1 text-[12px] leading-4 text-tinta">
+                                        <p className="mt-1 text-[12px] font-medium text-grafito">
                                             {horario(
                                                 p.cliente.horario_desde,
                                                 p.cliente.horario_hasta,
                                             )}
                                         </p>
-                                        <p className="mt-1.5 flex items-center gap-2 text-[11px] leading-4 text-tinta-2">
-                                            <span className="rounded bg-verde-50 px-1.5 font-semibold text-verde">
+                                        <p className="mt-1 flex items-center gap-2 text-[12px] text-tinta-2">
+                                            <span className="rounded bg-verde-50 px-1.5 py-0.5 font-semibold text-verde-texto">
                                                 {numeroPedido(p.id)}
                                             </span>
                                             {palletsYCajones(
@@ -487,7 +488,7 @@ export default function HojaRutaShow({
                                             )}
                                             <span
                                                 className={cn(
-                                                    'ml-auto rounded-full px-2 font-semibold',
+                                                    'ml-auto rounded-full px-2 py-0.5 text-[11px] font-semibold',
                                                     COLOR_ESTADO[p.estado],
                                                 )}
                                             >
@@ -523,12 +524,12 @@ export default function HojaRutaShow({
                                     )}
                                 </li>
                             ))}
-                            <li className="flex gap-3 pt-3">
+                            <li className="flex gap-3 py-3.5">
                                 <Parada
                                     letra="D"
                                     titulo={`Regreso · ${deposito.nombre}`}
                                 >
-                                    <p className="mt-0.5 text-[12px] leading-4 text-tinta-2">
+                                    <p className="mt-1 text-[13px] text-tinta-2">
                                         {direccionDeposito}
                                     </p>
                                 </Parada>
@@ -568,7 +569,12 @@ export default function HojaRutaShow({
                                             })
                                         }
                                         placeholder="Patente"
-                                        className="h-12 w-full rounded-lg border border-borde bg-white pr-3 pl-10 text-[15px] text-tinta uppercase outline-none placeholder:normal-case focus:border-verde disabled:bg-cabecera"
+                                        className="h-12 w-full rounded-lg border border-borde bg-white pr-[42px] pl-[42px] text-[15px] text-tinta uppercase outline-none placeholder:normal-case focus:border-verde disabled:bg-cabecera"
+                                    />
+                                    <Icono
+                                        nombre="chevron-abajo"
+                                        size={18}
+                                        className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-tinta-2"
                                     />
                                     <datalist id="camiones-hoja">
                                         {camiones.map((c) => (
@@ -596,7 +602,7 @@ export default function HojaRutaShow({
                                                     e.target.value || null,
                                             })
                                         }
-                                        className="h-12 w-full appearance-none rounded-lg border border-borde bg-white pr-9 pl-10 text-[15px] text-tinta outline-none focus:border-verde disabled:bg-cabecera"
+                                        className="h-12 w-full appearance-none rounded-lg border border-borde bg-white pr-[42px] pl-[42px] text-[15px] text-tinta outline-none focus:border-verde disabled:bg-cabecera"
                                     >
                                         <option value="">Sin asignar</option>
                                         {choferes.map((c) => (
@@ -613,7 +619,7 @@ export default function HojaRutaShow({
                                 </span>
                             </label>
                         </div>
-                        <p className="mt-4 flex justify-between border-b border-linea-suave py-2.5 text-[14px]">
+                        <p className="mt-4 flex justify-between border-b border-linea-suave py-3 text-[14px] leading-[18px]">
                             <span className="text-tinta-2">Carga total</span>
                             <span className="font-semibold text-tinta">
                                 {palletsYCajones(carga)}
