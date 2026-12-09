@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Http\Controllers\Avicola;
+
+use App\Http\Controllers\Controller;
+use App\Models\Insumo;
+use App\Models\InsumoMovimiento;
+use App\Models\StockMovimiento;
+use App\Support\Stock;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class StockController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $depositoId = $request->integer('deposito') ?: null;
+        $lotes = Stock::lotes();
+
+        $ultimos = StockMovimiento::query()
+            ->whereIn('id', StockMovimiento::query()
+                ->when($depositoId, fn ($q) => $q->where('deposito_id', $depositoId))
+                ->selectRaw('MAX(id)')->groupBy('producto_id'))
+            ->with(['user:id,name', 'pedido.cliente:id,nombre'])
+            ->get()
+            ->map(fn ($m) => [
+                'producto_id' => $m->producto_id,
+                'fecha' => $m->created_at->toIso8601String(),
+                'tipo' => $m->tipo,
+                'detalle' => $m->tipo === 'pedido' ? $m->pedido?->cliente?->nombre : $m->user?->name,
+            ]);
+
+        return Inertia::render('avicola/stock/index', [
+            'deposito' => $depositoId,
+            'tabs' => $this->depositos()->map(fn ($d) => [
+                'id' => $d->id, 'nombre' => $d->nombre,
+                'total' => $lotes->where('deposito_id', $d->id)->where('cajones', '>', 0)->pluck('producto_id')->unique()->count(),
+            ]),
+            'lotes' => $lotes->when($depositoId, fn ($l) => $l->where('deposito_id', $depositoId))->values(),
+            'ultimos' => $ultimos,
+            'productos' => $this->productos(),
+            'insumos' => Insumo::query()->where('activo', true)->count(),
+            'actualizado' => now()->format('H:i'),
+        ]);
+    }
+
+    /** "Editar stock": se carga el total real y se registra la diferencia como ajuste manual. */
+    public function ajustar(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'producto_id' => ['required', Rule::exists('productos', 'id')],
+            'deposito_id' => ['required', Rule::exists('depositos', 'id')],
+            'cajones' => ['required', 'integer', 'min:0', 'max:1000000'],
+        ]);
+
+        $actual = (int) StockMovimiento::query()->where($request->only('producto_id', 'deposito_id'))->sum('cajones');
+
+        if ($diferencia = $data['cajones'] - $actual) {
+            StockMovimiento::create([
+                'producto_id' => $data['producto_id'],
+                'deposito_id' => $data['deposito_id'],
+                'fecha_produccion' => Carbon::today(),
+                'cajones' => $diferencia,
+                'tipo' => 'ajuste',
+                'user_id' => $request->user()->id,
+            ]);
+        }
+        $this->toast('Stock actualizado.');
+
+        return back();
+    }
+
+    public function insumos(Request $request): Response
+    {
+        $depositoId = $request->integer('deposito') ?: null;
+
+        $saldos = InsumoMovimiento::query()
+            ->selectRaw('insumo_id, deposito_id, SUM(cantidad) as cantidad, MAX(id) as ultimo_id')
+            ->groupBy('insumo_id', 'deposito_id')->get();
+
+        $ultimos = InsumoMovimiento::query()
+            ->whereIn('id', $saldos->when($depositoId, fn ($s) => $s->where('deposito_id', $depositoId))
+                ->groupBy('insumo_id')->map(fn ($g) => $g->max('ultimo_id'))->values())
+            ->with('user:id,name')->get()
+            ->map(fn ($m) => ['insumo_id' => $m->insumo_id, 'fecha' => $m->created_at->toIso8601String(), 'tipo' => $m->tipo, 'detalle' => $m->user?->name]);
+
+        return Inertia::render('avicola/stock/insumos', [
+            'deposito' => $depositoId,
+            'tabs' => $this->depositos()->map(fn ($d) => [
+                'id' => $d->id, 'nombre' => $d->nombre,
+                'total' => $saldos->where('deposito_id', $d->id)->where('cantidad', '!=', 0)->count(),
+            ]),
+            'insumos' => Insumo::query()->where('activo', true)->orderBy('id')->get(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'unidad']),
+            'categorias' => Insumo::CATEGORIAS,
+            'saldos' => $saldos->when($depositoId, fn ($s) => $s->where('deposito_id', $depositoId))
+                ->groupBy('insumo_id')->map(fn ($g) => round($g->sum('cantidad'), 2)),
+            // Saldo de cada insumo en cada depósito: "Editar stock" desde "Todos" elige el depósito en la fila.
+            'porDeposito' => $saldos->map(fn ($s) => ['insumo_id' => $s->insumo_id, 'deposito_id' => $s->deposito_id, 'cantidad' => round((float) $s->cantidad, 2)])->values(),
+            'ultimos' => $ultimos,
+            'productos' => $this->productos()->count(),
+        ]);
+    }
+
+    public function ajustarInsumo(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'insumo_id' => ['required', Rule::exists('insumos', 'id')],
+            'deposito_id' => ['required', Rule::exists('depositos', 'id')],
+            'cantidad' => ['required', 'numeric', 'min:0', 'max:1000000'],
+        ]);
+
+        $actual = (float) InsumoMovimiento::query()->where($request->only('insumo_id', 'deposito_id'))->sum('cantidad');
+
+        if (round($diferencia = $data['cantidad'] - $actual, 2) != 0) {
+            InsumoMovimiento::create([...$request->only('insumo_id', 'deposito_id'), 'cantidad' => $diferencia, 'tipo' => 'ajuste', 'user_id' => $request->user()->id]);
+        }
+        $this->toast('Stock de insumo actualizado.');
+
+        return back();
+    }
+}

@@ -1,0 +1,486 @@
+import { Head, router, usePage } from '@inertiajs/react';
+import { Fragment, useState } from 'react';
+import { Icono } from '@/components/takmago/icono';
+import {
+    Boton,
+    Buscador,
+    Encabezado,
+    Herramientas,
+    Pie,
+    SelectFiltro,
+    Solapas,
+    Tabla,
+    Tarjeta,
+    Td,
+    Th,
+} from '@/components/takmago/ui';
+import { cuando, fmt, plural } from '@/lib/avicola';
+import { cn } from '@/lib/utils';
+import stock from '@/routes/avicola/stock';
+
+type Insumo = {
+    id: number;
+    codigo: string;
+    nombre: string;
+    descripcion: string | null;
+    categoria: string;
+    unidad: string;
+};
+type Ultimo = {
+    insumo_id: number;
+    fecha: string;
+    tipo: 'ingreso' | 'consumo' | 'ajuste';
+    detalle: string | null;
+};
+
+type Props = {
+    deposito: number | null;
+    tabs: { id: number; nombre: string; total: number }[];
+    insumos: Insumo[];
+    categorias: string[];
+    saldos: Record<string, number>;
+    porDeposito: { insumo_id: number; deposito_id: number; cantidad: number }[];
+    ultimos: Ultimo[];
+    productos: number;
+};
+
+const TIPO: Record<Ultimo['tipo'], string> = {
+    ingreso: 'Ingreso',
+    consumo: 'Consumo',
+    ajuste: 'Ajuste manual',
+};
+const CAMPO =
+    'h-9 w-24 rounded-lg border-[1.5px] border-verde bg-white px-3 text-right text-[14px] font-semibold text-tinta outline-none';
+
+/** "2,5 pallets" y "1 pallet": la unidad va en singular cuando la cantidad es 1. */
+function unidadDe(cantidad: number, unidad: string) {
+    return Math.abs(cantidad) === 1
+        ? unidad.replace(/es$/, '').replace(/s$/, '')
+        : unidad;
+}
+
+export default function StockInsumos({
+    deposito,
+    tabs,
+    insumos,
+    categorias,
+    saldos,
+    porDeposito,
+    ultimos,
+    productos,
+}: Props) {
+    const { auth } = usePage().props;
+    const editable = auth.user.permisos.stock === 'editar';
+    const [q, setQ] = useState('');
+    const [categoria, setCategoria] = useState('');
+    const [editando, setEditando] = useState<{
+        id: number;
+        deposito: number;
+        cantidad: number;
+    } | null>(null);
+    const ultimoDe = new Map(ultimos.map((u) => [u.insumo_id, u]));
+    const visibles = insumos.filter(
+        (i) =>
+            (!categoria || i.categoria === categoria) &&
+            (!q ||
+                `${i.codigo} ${i.nombre}`
+                    .toLowerCase()
+                    .includes(q.toLowerCase())),
+    );
+    const sinDatos = insumos.filter((i) => !ultimoDe.has(i.id)).length;
+    const url = (dep?: number) =>
+        stock.insumos.url({ query: dep ? { deposito: dep } : {} });
+    const enDeposito = (id: number, dep: number) =>
+        porDeposito.find((s) => s.insumo_id === id && s.deposito_id === dep)
+            ?.cantidad ?? 0;
+    const editar = (id: number, dep: number) =>
+        setEditando({
+            id,
+            deposito: dep,
+            cantidad: Math.max(0, enDeposito(id, dep)),
+        });
+    const guardar = () =>
+        editando &&
+        router.put(
+            stock.insumos.ajustar.url(),
+            {
+                insumo_id: editando.id,
+                deposito_id: editando.deposito,
+                cantidad: editando.cantidad,
+            },
+            { preserveScroll: true, onSuccess: () => setEditando(null) },
+        );
+
+    return (
+        <>
+            <Head title="Stock de insumos" />
+            <Encabezado
+                titulo="Stock"
+                bajada={`${plural(insumos.length, 'insumo', 'insumos')} · ${plural(categorias.length, 'categoría', 'categorías')}`}
+                acciones={
+                    ultimos.length > 0 && (
+                        <span className="self-end text-[13px] leading-[17px] text-tinta-2">
+                            Actualizado{' '}
+                            {cuando(
+                                ultimos
+                                    .map((u) => u.fecha)
+                                    .sort()
+                                    .at(-1)!,
+                            ).toLowerCase()}
+                        </span>
+                    )
+                }
+            />
+            <Solapas
+                items={[
+                    {
+                        label: 'Producto terminado',
+                        total: productos,
+                        href: stock.index.url(),
+                        activa: false,
+                    },
+                    {
+                        label: 'Insumos',
+                        total: insumos.length,
+                        href: stock.insumos.url(),
+                        activa: true,
+                    },
+                ]}
+            />
+            <Solapas
+                className="mt-3.5"
+                items={[
+                    {
+                        label: 'Todos',
+                        total: insumos.length,
+                        href: url(),
+                        activa: !deposito,
+                    },
+                    ...tabs.map((t) => ({
+                        label: t.nombre,
+                        total: t.total,
+                        href: url(t.id),
+                        activa: t.id === deposito,
+                    })),
+                ]}
+            />
+
+            <Tarjeta className="mt-6">
+                <Herramientas>
+                    <Buscador
+                        valor={q}
+                        onBuscar={setQ}
+                        placeholder="Buscar insumo..."
+                    />
+                    <SelectFiltro
+                        etiqueta="Categoría"
+                        valor={categoria}
+                        opciones={[
+                            { valor: '', label: 'Todas' },
+                            ...categorias.map((c) => ({ valor: c, label: c })),
+                        ]}
+                        onChange={setCategoria}
+                        className="w-[240px]"
+                    />
+                </Herramientas>
+                <Tabla>
+                    <thead>
+                        <tr>
+                            <Th>Insumo</Th>
+                            <Th className="w-[180px]">Categoría</Th>
+                            <Th className="w-[170px]">Cantidad</Th>
+                            <Th className="w-[210px]">Último movimiento</Th>
+                            <Th className="w-[190px]" />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {categorias.map((c) => {
+                            const lista = visibles.filter(
+                                (i) => i.categoria === c,
+                            );
+
+                            return (
+                                lista.length > 0 && (
+                                    <Fragment key={c}>
+                                        <tr className="h-8 border-b border-linea-suave bg-cabecera">
+                                            <td
+                                                colSpan={5}
+                                                className="pl-4 text-[12px]"
+                                            >
+                                                <span className="font-semibold text-tinta">
+                                                    {c}
+                                                </span>
+                                                <span className="ml-2 text-[11px] text-tinta-2">
+                                                    {plural(
+                                                        lista.length,
+                                                        'insumo',
+                                                        'insumos',
+                                                    )}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                        {lista.map((i) => {
+                                            const cantidad = saldos[i.id];
+                                            const u = ultimoDe.get(i.id);
+                                            const enEdicion =
+                                                editando?.id === i.id;
+
+                                            return (
+                                                <tr
+                                                    key={i.id}
+                                                    className={cn(
+                                                        'h-[52px]',
+                                                        enEdicion &&
+                                                            'bg-verde-50',
+                                                    )}
+                                                >
+                                                    <Td className="py-2">
+                                                        <span className="flex items-center gap-3">
+                                                            <span className="inline-flex h-9 w-[52px] shrink-0 items-center justify-center rounded-lg bg-gris text-[11px] font-bold text-grafito">
+                                                                {i.codigo}
+                                                            </span>
+                                                            <span className="min-w-0">
+                                                                <span className="block font-semibold">
+                                                                    {i.nombre}
+                                                                </span>
+                                                                <span className="mt-0.5 block truncate text-[12px] leading-4 text-tinta-2">
+                                                                    {
+                                                                        i.descripcion
+                                                                    }
+                                                                </span>
+                                                            </span>
+                                                        </span>
+                                                    </Td>
+                                                    <Td className="py-2 text-grafito">
+                                                        {i.categoria}
+                                                    </Td>
+                                                    <Td className="py-2 whitespace-nowrap">
+                                                        {enEdicion ? (
+                                                            <span className="flex items-center gap-2">
+                                                                <input
+                                                                    aria-label={`Cantidad de ${i.nombre}`}
+                                                                    type="number"
+                                                                    min={0}
+                                                                    step="0.5"
+                                                                    value={
+                                                                        editando.cantidad
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        setEditando(
+                                                                            {
+                                                                                ...editando,
+                                                                                cantidad:
+                                                                                    Math.max(
+                                                                                        0,
+                                                                                        Number(
+                                                                                            e
+                                                                                                .target
+                                                                                                .value,
+                                                                                        ),
+                                                                                    ),
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    className={
+                                                                        CAMPO
+                                                                    }
+                                                                    autoFocus
+                                                                />
+                                                                <span className="text-tinta-2">
+                                                                    {i.unidad}
+                                                                </span>
+                                                            </span>
+                                                        ) : cantidad ? (
+                                                            <>
+                                                                <span
+                                                                    className={cn(
+                                                                        'font-semibold',
+                                                                        cantidad <
+                                                                            0
+                                                                            ? 'text-red-700'
+                                                                            : 'text-tinta',
+                                                                    )}
+                                                                >
+                                                                    {fmt(
+                                                                        cantidad,
+                                                                    )}
+                                                                </span>
+                                                                <span className="ml-1.5 text-tinta-2">
+                                                                    {unidadDe(
+                                                                        cantidad,
+                                                                        i.unidad,
+                                                                    )}
+                                                                </span>
+                                                            </>
+                                                        ) : (
+                                                            <span className="font-semibold text-tinta-3">
+                                                                —
+                                                            </span>
+                                                        )}
+                                                    </Td>
+                                                    <Td className="py-2">
+                                                        {enEdicion &&
+                                                        !deposito ? (
+                                                            <label className="relative block w-[180px]">
+                                                                <span className="sr-only">
+                                                                    Depósito a
+                                                                    editar
+                                                                </span>
+                                                                <select
+                                                                    value={
+                                                                        editando.deposito
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        editar(
+                                                                            i.id,
+                                                                            Number(
+                                                                                e
+                                                                                    .target
+                                                                                    .value,
+                                                                            ),
+                                                                        )
+                                                                    }
+                                                                    className="h-9 w-full cursor-pointer appearance-none rounded-lg border-[1.5px] border-verde bg-white pr-8 pl-3 text-[13px] font-medium text-tinta outline-none"
+                                                                >
+                                                                    {tabs.map(
+                                                                        (t) => (
+                                                                            <option
+                                                                                key={
+                                                                                    t.id
+                                                                                }
+                                                                                value={
+                                                                                    t.id
+                                                                                }
+                                                                            >
+                                                                                {
+                                                                                    t.nombre
+                                                                                }
+                                                                            </option>
+                                                                        ),
+                                                                    )}
+                                                                </select>
+                                                                <Icono
+                                                                    nombre="chevron-abajo"
+                                                                    size={16}
+                                                                    className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-tinta-2"
+                                                                />
+                                                            </label>
+                                                        ) : u ? (
+                                                            <>
+                                                                <span className="block text-[13px] font-medium text-grafito">
+                                                                    {cuando(
+                                                                        u.fecha,
+                                                                    )}
+                                                                </span>
+                                                                <span className="mt-0.5 block truncate text-[12px] leading-4 text-tinta-2">
+                                                                    {[
+                                                                        TIPO[
+                                                                            u
+                                                                                .tipo
+                                                                        ],
+                                                                        u.detalle,
+                                                                    ]
+                                                                        .filter(
+                                                                            Boolean,
+                                                                        )
+                                                                        .join(
+                                                                            ' · ',
+                                                                        )}
+                                                                </span>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <span className="block text-[13px] font-medium text-grafito">
+                                                                    Sin
+                                                                    movimientos
+                                                                </span>
+                                                                <span className="mt-0.5 block text-[12px] leading-4 text-tinta-2">
+                                                                    Sin datos
+                                                                    cargados
+                                                                </span>
+                                                            </>
+                                                        )}
+                                                    </Td>
+                                                    <Td className="py-2 pr-4 text-right whitespace-nowrap">
+                                                        {editable &&
+                                                            (enEdicion ? (
+                                                                <span className="inline-flex items-center gap-2">
+                                                                    <Boton
+                                                                        variante="secundario"
+                                                                        onClick={() =>
+                                                                            setEditando(
+                                                                                null,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        Cancelar
+                                                                    </Boton>
+                                                                    <Boton
+                                                                        icono="check"
+                                                                        onClick={
+                                                                            guardar
+                                                                        }
+                                                                    >
+                                                                        Guardar
+                                                                    </Boton>
+                                                                </span>
+                                                            ) : (
+                                                                <Boton
+                                                                    variante="secundario"
+                                                                    icono="editar"
+                                                                    onClick={() =>
+                                                                        editar(
+                                                                            i.id,
+                                                                            deposito ??
+                                                                                porDeposito.find(
+                                                                                    (
+                                                                                        s,
+                                                                                    ) =>
+                                                                                        s.insumo_id ===
+                                                                                        i.id,
+                                                                                )
+                                                                                    ?.deposito_id ??
+                                                                                tabs[0]
+                                                                                    .id,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Editar stock
+                                                                </Boton>
+                                                            ))}
+                                                    </Td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </Fragment>
+                                )
+                            );
+                        })}
+                        {!visibles.length && (
+                            <tr>
+                                <Td
+                                    colSpan={5}
+                                    className="text-center text-[13px] text-tinta-2"
+                                >
+                                    No hay insumos con esa búsqueda.
+                                </Td>
+                            </tr>
+                        )}
+                    </tbody>
+                </Tabla>
+                <Pie
+                    izquierda={`Mostrando ${plural(visibles.length, 'insumo', 'insumos')}`}
+                    derecha={
+                        sinDatos
+                            ? `${plural(sinDatos, 'insumo sin datos cargados', 'insumos sin datos cargados')}`
+                            : undefined
+                    }
+                />
+            </Tarjeta>
+        </>
+    );
+}

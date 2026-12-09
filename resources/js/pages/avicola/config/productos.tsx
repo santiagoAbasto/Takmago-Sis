@@ -1,0 +1,351 @@
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+import {
+    ACCION_FILA,
+    Boton,
+    BotonIcono,
+    Buscador,
+    Campo,
+    Chip,
+    Confirmar,
+    Encabezado,
+    Herramientas,
+    INPUT,
+    Interruptor,
+    Lista,
+    Pie,
+    SelectFiltro,
+    Tabla,
+    Tarjeta,
+    Td,
+    Th,
+    Ventana,
+    useAltaDesdeUrl,
+} from '@/components/takmago/ui';
+import type { Categoria, Producto } from '@/lib/avicola';
+import { fmt, plural } from '@/lib/avicola';
+import { cn } from '@/lib/utils';
+import config from '@/routes/avicola/config';
+
+type Fila = Producto & { activo: boolean; orden: number | null };
+type Props = { productos: Fila[]; categorias: Record<Categoria, string> };
+
+const NUM = 'text-right tabular-nums';
+
+function datos(p: Fila) {
+    return {
+        codigo: p.codigo,
+        nombre: p.nombre,
+        descripcion: p.descripcion ?? '',
+        categoria: p.categoria,
+        cajones_por_pallet: p.cajones_por_pallet,
+        maples_por_cajon: p.maples_por_cajon,
+        orden: p.orden,
+        activo: p.activo,
+    };
+}
+
+function Numero({ valor }: { valor: number | null }) {
+    return valor ? <>{fmt(valor)}</> : <span className="text-tinta-3">—</span>;
+}
+
+function Formulario({
+    producto,
+    categorias,
+    onCerrar,
+}: {
+    producto: Fila | null;
+    categorias: Props['categorias'];
+    onCerrar: () => void;
+}) {
+    const { data, setData, post, put, processing, errors } = useForm(
+        producto
+            ? datos(producto)
+            : {
+                  codigo: '',
+                  nombre: '',
+                  descripcion: '',
+                  categoria: 'blanco' as Categoria,
+                  cajones_por_pallet: 30 as number | null,
+                  maples_por_cajon: 12 as number | null,
+                  orden: null as number | null,
+                  activo: true,
+              },
+    );
+    const guardar = () =>
+        producto
+            ? put(config.productos.update.url(producto.id), {
+                  preserveScroll: true,
+                  onSuccess: onCerrar,
+              })
+            : post(config.productos.store.url(), { onSuccess: onCerrar });
+    const numero = (v: string) => (v ? Number(v) : null);
+
+    return (
+        <Ventana
+            abierto
+            onCerrar={onCerrar}
+            titulo={producto ? 'Editar producto' : 'Nuevo producto'}
+            bajada="Las medidas se usan para pasar de cajones a pallets y maples en pedidos y stock."
+            onGuardar={guardar}
+            guardando={processing}
+            guardar={producto ? 'Guardar cambios' : 'Crear producto'}
+        >
+            <div className="grid grid-cols-[120px_1fr] gap-4">
+                <Campo label="Código" error={errors.codigo}>
+                    <input
+                        value={data.codigo}
+                        onChange={(e) =>
+                            setData('codigo', e.target.value.toUpperCase())
+                        }
+                        maxLength={10}
+                        className={cn(INPUT, 'uppercase')}
+                        autoFocus
+                    />
+                </Campo>
+                <Campo label="Nombre" error={errors.nombre}>
+                    <input
+                        value={data.nombre}
+                        onChange={(e) => setData('nombre', e.target.value)}
+                        className={INPUT}
+                    />
+                </Campo>
+            </div>
+            <Campo label="Descripción" error={errors.descripcion}>
+                <input
+                    value={data.descripcion}
+                    onChange={(e) => setData('descripcion', e.target.value)}
+                    placeholder="Huevo blanco"
+                    className={INPUT}
+                />
+            </Campo>
+            <Campo label="Categoría" error={errors.categoria}>
+                <Lista
+                    value={data.categoria}
+                    onChange={(e) =>
+                        setData('categoria', e.target.value as Categoria)
+                    }
+                >
+                    {Object.entries(categorias).map(([v, l]) => (
+                        <option key={v} value={v}>
+                            {l}
+                        </option>
+                    ))}
+                </Lista>
+            </Campo>
+            <div className="grid grid-cols-2 gap-4">
+                <Campo
+                    label="Cajones por pallet"
+                    error={errors.cajones_por_pallet}
+                >
+                    <input
+                        type="number"
+                        min={1}
+                        value={data.cajones_por_pallet ?? ''}
+                        onChange={(e) =>
+                            setData(
+                                'cajones_por_pallet',
+                                numero(e.target.value),
+                            )
+                        }
+                        placeholder="Sin pallet"
+                        className={INPUT}
+                    />
+                </Campo>
+                <Campo label="Maples por cajón" error={errors.maples_por_cajon}>
+                    <input
+                        type="number"
+                        min={1}
+                        value={data.maples_por_cajon ?? ''}
+                        onChange={(e) =>
+                            setData('maples_por_cajon', numero(e.target.value))
+                        }
+                        placeholder="Sin maples"
+                        className={INPUT}
+                    />
+                </Campo>
+            </div>
+        </Ventana>
+    );
+}
+
+export default function Productos({ productos, categorias }: Props) {
+    const { auth } = usePage().props;
+    const editable = auth.user.permisos.productos === 'editar';
+    const [q, setQ] = useState('');
+    const [estado, setEstado] = useState('');
+    const [form, setForm] = useState<Fila | 'nuevo' | null>(null);
+    const [borrar, setBorrar] = useState<Fila | null>(null);
+    useAltaDesdeUrl(editable, () => setForm('nuevo'));
+    const lista = productos.filter(
+        (p) =>
+            (!q ||
+                `${p.codigo} ${p.nombre}`
+                    .toLowerCase()
+                    .includes(q.toLowerCase())) &&
+            (!estado || String(p.activo) === estado),
+    );
+
+    return (
+        <>
+            <Head title="Productos" />
+            <Encabezado
+                migas={[
+                    { label: 'Configuración', href: config.index.url() },
+                    { label: 'Productos' },
+                ]}
+                volver={config.index.url()}
+                titulo="Productos"
+                bajada={plural(productos.length, 'producto', 'productos')}
+                acciones={
+                    editable && (
+                        <Boton icono="plus" onClick={() => setForm('nuevo')}>
+                            Nuevo producto
+                        </Boton>
+                    )
+                }
+            />
+
+            <Tarjeta className="mt-6">
+                <Herramientas>
+                    <Buscador
+                        valor={q}
+                        onBuscar={setQ}
+                        placeholder="Buscar por código o nombre..."
+                    />
+                    <SelectFiltro
+                        etiqueta="Estado"
+                        valor={estado}
+                        opciones={[
+                            { valor: '', label: 'Todos' },
+                            { valor: 'true', label: 'Activos' },
+                            { valor: 'false', label: 'Inactivos' },
+                        ]}
+                        onChange={setEstado}
+                        className="w-[190px]"
+                    />
+                </Herramientas>
+                <Tabla>
+                    <thead>
+                        <tr>
+                            <Th>Producto</Th>
+                            <Th className={NUM}>Pallet / paquete</Th>
+                            <Th className={NUM}>Cajón / unidad</Th>
+                            <Th className={NUM}>Maples</Th>
+                            <Th className="pl-8">Estado</Th>
+                            <Th className="w-[90px]" />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {lista.map((p) => {
+                            const cpp = p.cajones_por_pallet;
+                            const mpc = p.maples_por_cajon;
+
+                            return (
+                                <tr
+                                    key={p.id}
+                                    className={cn(
+                                        !p.activo && '[&>td>*]:opacity-50',
+                                    )}
+                                >
+                                    <Td>
+                                        <span className="flex items-center gap-3">
+                                            <Chip
+                                                codigo={p.codigo}
+                                                categoria={p.categoria}
+                                            />
+                                            <span className="min-w-0">
+                                                <span className="block truncate font-semibold">
+                                                    {p.nombre}
+                                                </span>
+                                                <span className="mt-0.5 block truncate text-[12px] leading-4 text-tinta-2">
+                                                    {p.descripcion}
+                                                </span>
+                                            </span>
+                                        </span>
+                                    </Td>
+                                    <Td className={NUM}>
+                                        <Numero valor={cpp ? 1 : null} />
+                                    </Td>
+                                    <Td className={NUM}>
+                                        <Numero
+                                            valor={cpp ?? (mpc ? 1 : null)}
+                                        />
+                                    </Td>
+                                    <Td className={NUM}>
+                                        <Numero
+                                            valor={cpp && mpc ? cpp * mpc : mpc}
+                                        />
+                                    </Td>
+                                    <Td className="pl-8">
+                                        <Interruptor
+                                            activo={p.activo}
+                                            disabled={!editable}
+                                            onChange={(activo) =>
+                                                router.put(
+                                                    config.productos.update.url(
+                                                        p.id,
+                                                    ),
+                                                    { ...datos(p), activo },
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                        />
+                                    </Td>
+                                    <Td className="pr-4 text-right whitespace-nowrap">
+                                        {editable && (
+                                            <span className="inline-flex items-center gap-4">
+                                                <BotonIcono
+                                                    icono="editar"
+                                                    label={`Editar ${p.nombre}`}
+                                                    onClick={() => setForm(p)}
+                                                    className={ACCION_FILA}
+                                                />
+                                                <BotonIcono
+                                                    icono="papelera"
+                                                    label={`Eliminar ${p.nombre}`}
+                                                    onClick={() => setBorrar(p)}
+                                                    className={ACCION_FILA}
+                                                />
+                                            </span>
+                                        )}
+                                    </Td>
+                                </tr>
+                            );
+                        })}
+                        {!lista.length && (
+                            <tr>
+                                <Td
+                                    colSpan={6}
+                                    className="text-center text-[13px] text-tinta-2"
+                                >
+                                    No hay productos con esa búsqueda.
+                                </Td>
+                            </tr>
+                        )}
+                    </tbody>
+                </Tabla>
+                <Pie
+                    izquierda={`Mostrando ${plural(lista.length, 'producto', 'productos')}`}
+                />
+            </Tarjeta>
+
+            {form && (
+                <Formulario
+                    producto={form === 'nuevo' ? null : form}
+                    categorias={categorias}
+                    onCerrar={() => setForm(null)}
+                />
+            )}
+            {borrar && (
+                <Confirmar
+                    abierto
+                    onCerrar={() => setBorrar(null)}
+                    titulo={`¿Eliminar ${borrar.nombre}?`}
+                    texto="Si ya tiene pedidos o stock, queda dado de baja para conservar el historial."
+                    accion={config.productos.destroy(borrar.id)}
+                />
+            )}
+        </>
+    );
+}

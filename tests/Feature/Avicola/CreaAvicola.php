@@ -1,0 +1,58 @@
+<?php
+
+namespace Tests\Feature\Avicola;
+
+use App\Models\Cliente;
+use App\Models\Deposito;
+use App\Models\Producto;
+use App\Models\Role;
+use App\Models\StockMovimiento;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+
+trait CreaAvicola
+{
+    protected Deposito $deposito;
+
+    protected Producto $producto;
+
+    protected Cliente $cliente;
+
+    protected function crearBase(): void
+    {
+        $this->deposito = Deposito::create(['nombre' => 'Cyclamen', 'tipo' => 'productivo', 'lat' => -34.65, 'lng' => -59.43]);
+        $this->producto = Producto::create(['codigo' => 'B1', 'nombre' => 'Blanco 1', 'categoria' => 'blanco', 'cajones_por_pallet' => 24, 'maples_por_cajon' => 12]);
+        $this->cliente = Cliente::create(['nombre' => 'Coto', 'localidad' => 'Hurlingham', 'lat' => -34.58, 'lng' => -58.63]);
+    }
+
+    /** @param array<string, string> $permisos */
+    protected function usuario(array $permisos = [], bool $chofer = false): User
+    {
+        $rol = Role::create(['nombre' => 'Rol '.uniqid(), 'permisos' => [...Role::todo('ninguno'), ...$permisos], 'es_chofer' => $chofer]);
+
+        return User::factory()->create(['role_id' => $rol->id]);
+    }
+
+    protected function admin(): User
+    {
+        return $this->usuario(Role::todo('editar'));
+    }
+
+    protected function producir(int $cajones, string $fecha): void
+    {
+        StockMovimiento::create([
+            'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id,
+            'fecha_produccion' => Carbon::parse($fecha), 'cajones' => $cajones, 'tipo' => 'produccion', 'turno' => 'manana',
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    protected function datosPedido(string $estado, int $cajones, int $vendedorId): array
+    {
+        return [
+            'cliente_id' => $this->cliente->id, 'vendedor_id' => $vendedorId, 'estado' => $estado,
+            'fecha' => '2026-12-09 10:00', 'fecha_entrega' => '2026-12-10',
+            'items' => [['producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'cajones' => $cajones, 'vencimiento' => '2027-01-15']],
+        ];
+    }
+}

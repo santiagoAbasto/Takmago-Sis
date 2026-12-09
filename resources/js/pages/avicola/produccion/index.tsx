@@ -1,0 +1,401 @@
+import { Head, useForm, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+import { Icono } from '@/components/takmago/icono';
+import {
+    Badge,
+    Boton,
+    BotonIcono,
+    Buscador,
+    Campo,
+    Chip,
+    Confirmar,
+    Encabezado,
+    Herramientas,
+    INPUT,
+    Lista,
+    Pie,
+    Paginacion,
+    SelectFiltro,
+    Solapas,
+    Tabla,
+    Tarjeta,
+    Td,
+    Th,
+    Ventana,
+    opcionesDeposito,
+    useFiltros,
+} from '@/components/takmago/ui';
+import type { Deposito, Paginado, Producto, Turno } from '@/lib/avicola';
+import {
+    COLOR_TURNO,
+    TURNOS,
+    desglose,
+    fecha,
+    fmt,
+    hora,
+    palletsYCajones,
+    resumen,
+} from '@/lib/avicola';
+import produccion from '@/routes/avicola/produccion';
+
+type Registro = {
+    id: number;
+    producto_id: number;
+    deposito_id: number;
+    turno: Turno;
+    cajones: number;
+    created_at: string;
+    user: { id: number; name: string } | null;
+    deposito: { id: number; nombre: string };
+};
+
+type Props = {
+    filtros: {
+        q?: string;
+        dias: string;
+        turno?: string;
+        producto?: string;
+        deposito?: string;
+    };
+    registros: Paginado<Registro>;
+    totales: { producto_id: number; cajones: number }[];
+    productos: Producto[];
+    depositos: Deposito[];
+};
+
+const DIAS: Record<string, string> = {
+    '1': 'Hoy',
+    '7': 'Últimos 7 días',
+    '30': 'Últimos 30 días',
+    todos: 'Todas',
+};
+const NUM = 'text-right tabular-nums';
+
+function Editar({
+    registro,
+    productos,
+    depositos,
+    onCerrar,
+}: {
+    registro: Registro;
+    productos: Producto[];
+    depositos: Deposito[];
+    onCerrar: () => void;
+}) {
+    const { data, setData, put, processing, errors } = useForm({
+        producto_id: registro.producto_id,
+        deposito_id: registro.deposito_id,
+        turno: registro.turno,
+        cajones: registro.cajones,
+    });
+
+    return (
+        <Ventana
+            abierto
+            onCerrar={onCerrar}
+            titulo="Editar registro"
+            bajada={`Cargado por ${registro.user?.name ?? '—'} el ${fecha(registro.created_at)} a las ${hora(registro.created_at)} hs.`}
+            guardando={processing}
+            onGuardar={() =>
+                put(produccion.update.url(registro.id), {
+                    preserveScroll: true,
+                    onSuccess: onCerrar,
+                })
+            }
+        >
+            <Campo label="Producto" error={errors.producto_id}>
+                <Lista
+                    value={data.producto_id}
+                    onChange={(e) =>
+                        setData('producto_id', Number(e.target.value))
+                    }
+                >
+                    {productos.map((p) => (
+                        <option key={p.id} value={p.id}>
+                            {p.codigo} · {p.nombre}
+                        </option>
+                    ))}
+                </Lista>
+            </Campo>
+            <div className="grid grid-cols-2 gap-4">
+                <Campo label="Depósito" error={errors.deposito_id}>
+                    <Lista
+                        value={data.deposito_id}
+                        onChange={(e) =>
+                            setData('deposito_id', Number(e.target.value))
+                        }
+                    >
+                        {depositos.map((d) => (
+                            <option key={d.id} value={d.id}>
+                                {d.nombre}
+                            </option>
+                        ))}
+                    </Lista>
+                </Campo>
+                <Campo label="Turno" error={errors.turno}>
+                    <Lista
+                        value={data.turno}
+                        onChange={(e) =>
+                            setData('turno', e.target.value as Turno)
+                        }
+                    >
+                        {Object.entries(TURNOS).map(([v, l]) => (
+                            <option key={v} value={v}>
+                                {l}
+                            </option>
+                        ))}
+                    </Lista>
+                </Campo>
+            </div>
+            <Campo label="Total de cajones" error={errors.cajones}>
+                <input
+                    type="number"
+                    min={1}
+                    value={data.cajones}
+                    onChange={(e) => setData('cajones', Number(e.target.value))}
+                    className={INPUT}
+                />
+            </Campo>
+        </Ventana>
+    );
+}
+
+export default function ProduccionIndex({
+    filtros,
+    registros,
+    totales,
+    productos,
+    depositos,
+}: Props) {
+    const { auth } = usePage().props;
+    const editable = auth.user.permisos.produccion === 'editar';
+    const filtrar = useFiltros(produccion.index.url(), filtros);
+    const [editando, setEditando] = useState<Registro | null>(null);
+    const [borrar, setBorrar] = useState<Registro | null>(null);
+    const porId = new Map(productos.map((p) => [p.id, p]));
+    const total = resumen(totales, productos);
+
+    return (
+        <>
+            <Head title="Historial de producción" />
+            <Encabezado
+                titulo="Producto terminado"
+                bajada="Registrá la producción de cada turno o consultá el historial de registros."
+                acciones={
+                    <Boton
+                        variante="secundario"
+                        icono="descargar"
+                        href={produccion.export.url({ query: filtros })}
+                        descarga
+                    >
+                        Exportar
+                    </Boton>
+                }
+            />
+            <Solapas
+                items={[
+                    {
+                        label: 'Registro de producción',
+                        href: produccion.create.url(),
+                        activa: false,
+                    },
+                    {
+                        label: 'Historial',
+                        total: registros.total,
+                        href: produccion.index.url(),
+                        activa: true,
+                    },
+                ]}
+            />
+
+            <Tarjeta className="mt-6">
+                <Herramientas>
+                    <Buscador
+                        valor={filtros.q ?? ''}
+                        onBuscar={(q) => filtrar({ q })}
+                        placeholder="Buscar por operario o producto..."
+                    />
+                    <SelectFiltro
+                        etiqueta="Fecha"
+                        valor={filtros.dias}
+                        opciones={Object.entries(DIAS).map(
+                            ([valor, label]) => ({ valor, label }),
+                        )}
+                        onChange={(dias) => filtrar({ dias })}
+                        className="w-[210px]"
+                    />
+                    <SelectFiltro
+                        etiqueta="Turno"
+                        valor={filtros.turno ?? ''}
+                        opciones={[
+                            { valor: '', label: 'Todos' },
+                            ...Object.entries(TURNOS).map(([valor, label]) => ({
+                                valor,
+                                label,
+                            })),
+                        ]}
+                        onChange={(turno) => filtrar({ turno })}
+                        className="w-[150px]"
+                    />
+                    <SelectFiltro
+                        etiqueta="Producto"
+                        valor={filtros.producto ?? ''}
+                        opciones={[
+                            { valor: '', label: 'Todos' },
+                            ...productos.map((p) => ({
+                                valor: String(p.id),
+                                label: p.nombre,
+                            })),
+                        ]}
+                        onChange={(producto) => filtrar({ producto })}
+                        className="w-[180px]"
+                    />
+                    <SelectFiltro
+                        etiqueta="Depósito"
+                        valor={filtros.deposito ?? ''}
+                        opciones={opcionesDeposito(depositos)}
+                        onChange={(deposito) => filtrar({ deposito })}
+                        className="w-[180px]"
+                    />
+                </Herramientas>
+                <Tabla>
+                    <thead>
+                        <tr>
+                            <Th>Fecha</Th>
+                            <Th>Depósito</Th>
+                            <Th>Turno</Th>
+                            <Th>Producto</Th>
+                            <Th className={NUM}>Pallets</Th>
+                            <Th className={NUM}>Cajones</Th>
+                            <Th className={NUM}>Total cajones</Th>
+                            <Th className="w-[98px]" />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {registros.data.map((r) => {
+                            const p = porId.get(r.producto_id);
+                            const d = desglose(
+                                r.cajones,
+                                p?.cajones_por_pallet ?? null,
+                            );
+
+                            return (
+                                <tr key={r.id}>
+                                    <Td>
+                                        <span className="block font-medium">
+                                            {fecha(r.created_at)}
+                                        </span>
+                                        <span className="mt-0.5 block text-[12px] leading-4 text-tinta-2">
+                                            {hora(r.created_at)} hs
+                                        </span>
+                                    </Td>
+                                    <Td>
+                                        <span className="flex items-center gap-2 font-medium">
+                                            <Icono
+                                                nombre="deposito"
+                                                size={18}
+                                                className="text-tinta-2"
+                                            />
+                                            {r.deposito.nombre}
+                                        </span>
+                                    </Td>
+                                    <Td>
+                                        <Badge className={COLOR_TURNO[r.turno]}>
+                                            {TURNOS[r.turno]}
+                                        </Badge>
+                                    </Td>
+                                    <Td>
+                                        <span className="flex items-center gap-3">
+                                            {p && (
+                                                <Chip
+                                                    codigo={p.codigo}
+                                                    categoria={p.categoria}
+                                                />
+                                            )}
+                                            <span className="min-w-0">
+                                                <span className="block truncate font-semibold">
+                                                    {p?.nombre}
+                                                </span>
+                                                <span className="mt-0.5 block truncate text-[12px] leading-4 text-tinta-2">
+                                                    {p?.descripcion ??
+                                                        r.user?.name}
+                                                </span>
+                                            </span>
+                                        </span>
+                                    </Td>
+                                    <Td className={NUM}>{fmt(d.pallets)}</Td>
+                                    <Td className={NUM}>{fmt(d.cajones)}</Td>
+                                    <Td className={`${NUM} font-bold`}>
+                                        {fmt(r.cajones)}
+                                    </Td>
+                                    <Td className="pr-4 text-right whitespace-nowrap">
+                                        {editable && (
+                                            <span className="inline-flex items-center gap-4">
+                                                <BotonIcono
+                                                    icono="editar"
+                                                    label="Editar registro"
+                                                    onClick={() =>
+                                                        setEditando(r)
+                                                    }
+                                                    className={ACCION}
+                                                />
+                                                <BotonIcono
+                                                    icono="papelera"
+                                                    label="Eliminar registro"
+                                                    onClick={() => setBorrar(r)}
+                                                    className={ACCION}
+                                                />
+                                            </span>
+                                        )}
+                                    </Td>
+                                </tr>
+                            );
+                        })}
+                        {!registros.data.length && (
+                            <tr>
+                                <Td
+                                    colSpan={8}
+                                    className="text-center text-[13px] text-tinta-2"
+                                >
+                                    No hay registros con estos filtros.
+                                </Td>
+                            </tr>
+                        )}
+                    </tbody>
+                </Tabla>
+                <Pie
+                    izquierda={
+                        <>
+                            Mostrando {fmt(registros.data.length)} de{' '}
+                            {fmt(registros.total)} registros ·{' '}
+                            {DIAS[filtros.dias]?.toLowerCase()}
+                            <Paginacion pagina={registros} />
+                        </>
+                    }
+                    derecha={`Total: ${palletsYCajones(total)} (${fmt(total.total)} cajones)`}
+                />
+            </Tarjeta>
+
+            {editando && (
+                <Editar
+                    registro={editando}
+                    productos={productos}
+                    depositos={depositos}
+                    onCerrar={() => setEditando(null)}
+                />
+            )}
+            {borrar && (
+                <Confirmar
+                    abierto
+                    onCerrar={() => setBorrar(null)}
+                    titulo="¿Eliminar el registro?"
+                    texto={`Se descuentan ${fmt(borrar.cajones)} cajones de ${porId.get(borrar.producto_id)?.nombre} del stock de ${borrar.deposito.nombre}.`}
+                    accion={produccion.destroy(borrar.id)}
+                />
+            )}
+        </>
+    );
+}
+
+const ACCION =
+    'inline-flex size-auto cursor-pointer items-center justify-center rounded p-0 text-tinta-2 hover:bg-transparent hover:text-tinta';
