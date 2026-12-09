@@ -31,15 +31,10 @@ class ReporteController extends Controller
         $productos = $this->productos()->keyBy('id');
         $filas = $this->filas($f);
 
-        return response()->streamDownload(function () use ($filas, $productos) {
-            $out = fopen('php://output', 'w');
-            fputcsv($out, ['Código', 'Producto', 'Stock actual (cajones)', 'Vendido (cajones)', 'Sobrante (cajones)']);
-            foreach ($filas as $fila) {
-                $p = $productos[$fila['producto_id']];
-                fputcsv($out, [$p->codigo, $p->nombre, $fila['stock'], $fila['ventas'], $fila['stock'] - $fila['ventas']]);
-            }
-            fclose($out);
-        }, "reporte-{$f['desde']}-{$f['hasta']}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return $this->csv("reporte-{$f['desde']}-{$f['hasta']}.csv",
+            ['Código', 'Producto', 'Stock actual (cajones)', 'Vendido (cajones)', 'Sobrante (cajones)'],
+            array_map(fn ($fila) => [$productos[$fila['producto_id']]->codigo, $productos[$fila['producto_id']]->nombre,
+                $fila['stock'], $fila['ventas'], $fila['stock'] - $fila['ventas']], $filas));
     }
 
     /** @return array{desde: string, hasta: string, producto: int|null} */
@@ -55,7 +50,10 @@ class ReporteController extends Controller
         return ['desde' => $f['desde'] ?? $manana, 'hasta' => $f['hasta'] ?? $manana, 'producto' => $f['producto'] ?? null];
     }
 
-    /** @param array{desde: string, hasta: string, producto: int|null} $f */
+    /**
+     * @param  array{desde: string, hasta: string, producto: int|null}  $f
+     * @return array<int, array{producto_id: int, stock: int, ventas: int}>
+     */
     private function filas(array $f): array
     {
         $stock = StockMovimiento::query()->selectRaw('producto_id, SUM(cajones) as total')->groupBy('producto_id')->pluck('total', 'producto_id');

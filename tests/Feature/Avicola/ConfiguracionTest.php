@@ -1,0 +1,70 @@
+<?php
+
+namespace Tests\Feature\Avicola;
+
+use App\Models\Cliente;
+use App\Models\Deposito;
+use App\Models\Insumo;
+use App\Models\Producto;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/** Alta, edición y baja de cada sección de Configuración, de punta a punta contra la base. */
+class ConfiguracionTest extends TestCase
+{
+    use CreaAvicola, RefreshDatabase;
+
+    /** @return array<string, array{0: string, 1: class-string<Model>, 2: array<string, mixed>, 3: array<string, mixed>}> */
+    public static function secciones(): array
+    {
+        return [
+            'productos' => ['productos', Producto::class, ['codigo' => 'C9', 'nombre' => 'Color 9', 'categoria' => 'color', 'cajones_por_pallet' => 20], ['nombre' => 'Color nueve']],
+            'clientes' => ['clientes', Cliente::class, ['nombre' => 'Día %', 'localidad' => 'Morón', 'lat' => -34.65, 'lng' => -58.62], ['nombre' => 'Día Morón']],
+            'depositos' => ['depositos', Deposito::class, ['nombre' => 'La Taba', 'tipo' => 'productivo'], ['nombre' => 'La Taba 2']],
+            'insumos' => ['insumos', Insumo::class, ['codigo' => 'E1', 'nombre' => 'Estuche x6', 'categoria' => 'Cajas y estuches', 'unidad' => 'unidades'], ['nombre' => 'Estuche x12']],
+            'roles' => ['roles', Role::class, ['nombre' => 'Vendedor'], ['nombre' => 'Ventas']],
+            'usuarios' => ['usuarios', User::class, ['name' => 'Ana Gómez', 'email' => 'ana@takmago.com.ar', 'password' => 'una-clave-larga-1'], ['name' => 'Ana María Gómez']],
+        ];
+    }
+
+    /**
+     * @param  class-string<Model>  $modelo
+     * @param  array<string, mixed>  $alta
+     * @param  array<string, mixed>  $cambio
+     */
+    #[DataProvider('secciones')]
+    public function test_alta_edicion_y_baja(string $seccion, string $modelo, array $alta, array $cambio): void
+    {
+        $admin = $this->admin();
+        if ($seccion === 'usuarios') {
+            $alta['role_id'] = $admin->role_id;
+        }
+        $antes = $modelo::count();
+
+        $this->actingAs($admin)->post(route("avicola.config.{$seccion}.store"), $alta)->assertSessionHasNoErrors();
+        $registro = $modelo::query()->latest('id')->firstOrFail();
+        $this->assertSame($antes + 1, $modelo::count());
+
+        $parametro = ['usuarios' => 'usuario', 'roles' => 'rol', 'productos' => 'producto', 'clientes' => 'cliente', 'depositos' => 'deposito', 'insumos' => 'insumo'][$seccion];
+        $datos = $seccion === 'usuarios' ? [...$alta, 'password' => null, ...$cambio] : [...$alta, ...$cambio];
+        $this->actingAs($admin)->put(route("avicola.config.{$seccion}.update", [$parametro => $registro]), $datos)->assertSessionHasNoErrors();
+        foreach ($cambio as $campo => $valor) {
+            $this->assertSame($valor, $registro->refresh()->{$campo});
+        }
+
+        $this->actingAs($admin)->delete(route("avicola.config.{$seccion}.destroy", [$parametro => $registro]))->assertRedirect();
+        $this->assertModelMissing($registro);
+    }
+
+    public function test_solo_ver_no_permite_cambiar_la_configuracion(): void
+    {
+        $lector = $this->usuario(['productos' => 'ver']);
+
+        $this->actingAs($lector)->get(route('avicola.config.productos.index'))->assertOk();
+        $this->actingAs($lector)->post(route('avicola.config.productos.store'), ['codigo' => 'X', 'nombre' => 'X', 'categoria' => 'blanco'])->assertForbidden();
+    }
+}

@@ -66,6 +66,8 @@ type Props = {
     choferes: Opcion[];
     camiones: string[];
     estados: Record<string, string>;
+    /** Estados a los que puede pasar el pedido guardado (incluido el actual). */
+    transiciones: Record<string, string[]>;
     disponibles: Record<string, number>;
 };
 
@@ -133,6 +135,12 @@ export default function PedidoForm(props: Props) {
     const { pedido, productos, depositos } = props;
     const { auth } = usePage().props;
     const editable = auth.user.permisos.pedidos === 'editar';
+    // Lo que ya salió del depósito no cambia de productos ni se borra: solo avanza de estado.
+    const salio = ['en_camino', 'entregado'].includes(pedido?.estado ?? '');
+    const fijos = !editable || salio;
+    const estadosPosibles = Object.entries(props.estados).filter(
+        ([v]) => !pedido || props.transiciones[pedido.estado]?.includes(v),
+    );
     const porId = new Map(productos.map((p) => [p.id, p]));
     const depositoInicial =
         auth.user.deposito_id ??
@@ -226,7 +234,7 @@ export default function PedidoForm(props: Props) {
                 acciones={
                     editable && (
                         <>
-                            {pedido && (
+                            {pedido && !salio && (
                                 <Boton
                                     variante="peligro"
                                     icono="papelera"
@@ -251,9 +259,13 @@ export default function PedidoForm(props: Props) {
                 <Tarjeta>
                     <TarjetaTitulo
                         titulo="Productos del pedido"
-                        bajada={`${plural(data.items.length, 'producto', 'productos')} · los cajones completan pallets y maples`}
+                        bajada={
+                            salio
+                                ? `${plural(data.items.length, 'producto', 'productos')} · ya salió del depósito: los productos no se cambian`
+                                : `${plural(data.items.length, 'producto', 'productos')} · los cajones completan pallets y maples`
+                        }
                         acciones={
-                            editable && (
+                            !fijos && (
                                 <Boton
                                     variante="secundario"
                                     icono="plus"
@@ -306,7 +318,7 @@ export default function PedidoForm(props: Props) {
                                                 </span>
                                                 <select
                                                     aria-label="Producto"
-                                                    disabled={!editable}
+                                                    disabled={fijos}
                                                     value={it.producto_id}
                                                     onChange={(e) =>
                                                         cambiarItem(i, {
@@ -335,9 +347,7 @@ export default function PedidoForm(props: Props) {
                                                 type="number"
                                                 min={0}
                                                 step={0.5}
-                                                disabled={
-                                                    !editable || !porPallet
-                                                }
+                                                disabled={fijos || !porPallet}
                                                 value={
                                                     porPallet
                                                         ? Math.round(
@@ -367,7 +377,7 @@ export default function PedidoForm(props: Props) {
                                                 aria-label="Cajones"
                                                 type="number"
                                                 min={1}
-                                                disabled={!editable}
+                                                disabled={fijos}
                                                 value={it.cajones}
                                                 onChange={(e) =>
                                                     cambiarItem(i, {
@@ -411,7 +421,7 @@ export default function PedidoForm(props: Props) {
                                                 <input
                                                     aria-label="Vencimiento"
                                                     type="date"
-                                                    disabled={!editable}
+                                                    disabled={fijos}
                                                     value={it.vencimiento ?? ''}
                                                     onChange={(e) =>
                                                         cambiarItem(i, {
@@ -448,7 +458,7 @@ export default function PedidoForm(props: Props) {
                                                 />
                                                 <select
                                                     aria-label="Depósito"
-                                                    disabled={!editable}
+                                                    disabled={fijos}
                                                     value={it.deposito_id}
                                                     onChange={(e) =>
                                                         cambiarItem(i, {
@@ -482,7 +492,7 @@ export default function PedidoForm(props: Props) {
                                             </span>
                                         </Td>
                                         <Td className="pr-3 pl-1 text-right">
-                                            {editable && (
+                                            {!fijos && (
                                                 <BotonIcono
                                                     icono="papelera"
                                                     label="Quitar producto"
@@ -564,13 +574,11 @@ export default function PedidoForm(props: Props) {
                                         }
                                         className="absolute inset-0 cursor-pointer opacity-0"
                                     >
-                                        {Object.entries(props.estados).map(
-                                            ([v, l]) => (
-                                                <option key={v} value={v}>
-                                                    {l}
-                                                </option>
-                                            ),
-                                        )}
+                                        {estadosPosibles.map(([v, l]) => (
+                                            <option key={v} value={v}>
+                                                {l}
+                                            </option>
+                                        ))}
                                     </select>
                                 </span>
                             </Dato>

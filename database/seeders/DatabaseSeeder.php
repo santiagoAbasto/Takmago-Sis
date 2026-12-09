@@ -13,6 +13,8 @@ use App\Models\StockMovimiento;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /** Datos de ejemplo tomados del Figma. Contraseña de todos los usuarios de ejemplo: "password". */
 class DatabaseSeeder extends Seeder
@@ -57,7 +59,7 @@ class DatabaseSeeder extends Seeder
         ]);
         $usuario('Ramón Suárez', 'ramon@takmago.com.ar', 'Operario', 'La Taba', 'tarde', false);
         $choferes = collect(['Juan Pérez', 'Carlos Díaz', 'Miguel Soto', 'Rubén Ortiz', 'Diego Vega', 'Tomás Ruiz'])
-            ->map(fn ($n) => $usuario($n, strtolower(explode(' ', iconv('UTF-8', 'ASCII//TRANSLIT', $n))[0]).'.chofer@takmago.com.ar', 'Chofer'));
+            ->map(fn ($n) => $usuario($n, strtolower(Str::before(Str::ascii($n), ' ')).'.chofer@takmago.com.ar', 'Chofer'));
 
         $productos = collect([
             ['B1', 'Blanco 1', 'Huevo blanco', 'blanco', 24, 12], ['B2', 'Blanco 2', 'Huevo blanco', 'blanco', 30, 12],
@@ -121,7 +123,12 @@ class DatabaseSeeder extends Seeder
                 'cajones' => intdiv(($p->cajones_por_pallet ?? 12) * mt_rand(1, 3), mt_rand(1, 2)),
                 'vencimiento' => $entrega->copy()->addDays(35),
             ])->all());
-            $pedido->syncStock($admin->id);
+            try {
+                $pedido->syncStock($admin->id);
+            } catch (ValidationException) {
+                // Con datos al azar puede no alcanzar el stock: ese pedido queda cancelado, como en la vida real.
+                $pedido->update(['estado' => 'cancelado']);
+            }
         }
 
         $insumos = collect([

@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -28,6 +29,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $turno
  * @property bool $activo
  * @property Carbon|null $ultimo_acceso_at
+ * @property-read Role|null $role
+ * @property-read Deposito|null $deposito
  */
 #[Fillable(['name', 'email', 'password', 'role_id', 'deposito_id', 'turno', 'activo', 'ultimo_acceso_at'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
@@ -51,11 +54,13 @@ class User extends Authenticatable
         ];
     }
 
+    /** @return BelongsTo<Role, $this> */
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
     }
 
+    /** @return BelongsTo<Deposito, $this> */
     public function deposito(): BelongsTo
     {
         return $this->belongsTo(Deposito::class);
@@ -67,6 +72,17 @@ class User extends Authenticatable
         $nivel = $this->role?->nivel($seccion) ?? 'ninguno';
 
         return $editar ? $nivel === 'editar' : $nivel !== 'ninguno';
+    }
+
+    /**
+     * Usuarios activos que pueden editar Usuarios y Roles: siempre tiene que quedar al menos uno.
+     *
+     * @return Builder<User>
+     */
+    public static function administradores(): Builder
+    {
+        return self::query()->where('activo', true)
+            ->whereHas('role', fn ($q) => $q->where('permisos->usuarios', 'editar')->where('permisos->roles', 'editar'));
     }
 
     public function esChofer(): bool

@@ -57,6 +57,7 @@ type Props = {
     localidades: string[];
     camiones: string[];
     estados: Record<string, string>;
+    transiciones: Record<string, string[]>;
 };
 
 const COLOR: Record<string, string> = {
@@ -95,9 +96,11 @@ function Casilla({
 function SelectEstado({
     pedido,
     estados,
+    permitidos,
 }: {
     pedido: Pedido;
     estados: Record<string, string>;
+    permitidos: string[];
 }) {
     const [texto, punto] = (
         COLOR[pedido.estado] ?? 'text-tinta-2 bg-tinta-2'
@@ -129,11 +132,13 @@ function SelectEstado({
                 }
                 className="absolute inset-0 cursor-pointer opacity-0"
             >
-                {Object.entries(estados).map(([v, l]) => (
-                    <option key={v} value={v}>
-                        {l}
-                    </option>
-                ))}
+                {Object.entries(estados)
+                    .filter(([v]) => permitidos.includes(v))
+                    .map(([v, l]) => (
+                        <option key={v} value={v}>
+                            {l}
+                        </option>
+                    ))}
             </select>
         </label>
     );
@@ -440,6 +445,11 @@ export default function HojaRutaIndex(props: Props) {
                                             <SelectEstado
                                                 pedido={p}
                                                 estados={props.estados}
+                                                permitidos={
+                                                    props.transiciones[
+                                                        p.estado
+                                                    ] ?? []
+                                                }
                                             />
                                         ) : (
                                             props.estados[p.estado]

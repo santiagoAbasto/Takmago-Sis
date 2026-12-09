@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Avicola;
 use App\Http\Controllers\Controller;
 use App\Models\Insumo;
 use App\Models\InsumoMovimiento;
+use App\Models\Producto;
 use App\Models\StockMovimiento;
 use App\Support\Stock;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -57,18 +59,22 @@ class StockController extends Controller
             'cajones' => ['required', 'integer', 'min:0', 'max:1000000'],
         ]);
 
-        $actual = (int) StockMovimiento::query()->where($request->only('producto_id', 'deposito_id'))->sum('cajones');
+        DB::transaction(function () use ($data, $request) {
+            // Se bloquea el producto: un despacho al mismo tiempo no puede cambiar el saldo entre la lectura y el ajuste.
+            Producto::query()->lockForUpdate()->find($data['producto_id']);
+            $actual = (int) StockMovimiento::query()->where('producto_id', $data['producto_id'])->where('deposito_id', $data['deposito_id'])->sum('cajones');
 
-        if ($diferencia = $data['cajones'] - $actual) {
-            StockMovimiento::create([
-                'producto_id' => $data['producto_id'],
-                'deposito_id' => $data['deposito_id'],
-                'fecha_produccion' => Carbon::today(),
-                'cajones' => $diferencia,
-                'tipo' => 'ajuste',
-                'user_id' => $request->user()->id,
-            ]);
-        }
+            if ($diferencia = $data['cajones'] - $actual) {
+                StockMovimiento::create([
+                    'producto_id' => $data['producto_id'],
+                    'deposito_id' => $data['deposito_id'],
+                    'fecha_produccion' => Carbon::today(),
+                    'cajones' => $diferencia,
+                    'tipo' => 'ajuste',
+                    'user_id' => $request->user()->id,
+                ]);
+            }
+        });
         $this->toast('Stock actualizado.');
 
         return back();
@@ -113,11 +119,17 @@ class StockController extends Controller
             'cantidad' => ['required', 'numeric', 'min:0', 'max:1000000'],
         ]);
 
-        $actual = (float) InsumoMovimiento::query()->where($request->only('insumo_id', 'deposito_id'))->sum('cantidad');
+        DB::transaction(function () use ($data, $request) {
+            Insumo::query()->lockForUpdate()->find($data['insumo_id']);
+            $actual = (float) InsumoMovimiento::query()->where('insumo_id', $data['insumo_id'])->where('deposito_id', $data['deposito_id'])->sum('cantidad');
 
-        if (round($diferencia = $data['cantidad'] - $actual, 2) != 0) {
-            InsumoMovimiento::create([...$request->only('insumo_id', 'deposito_id'), 'cantidad' => $diferencia, 'tipo' => 'ajuste', 'user_id' => $request->user()->id]);
-        }
+            if (round($diferencia = $data['cantidad'] - $actual, 2) != 0) {
+                InsumoMovimiento::create([
+                    'insumo_id' => $data['insumo_id'], 'deposito_id' => $data['deposito_id'],
+                    'cantidad' => $diferencia, 'tipo' => 'ajuste', 'user_id' => $request->user()->id,
+                ]);
+            }
+        });
         $this->toast('Stock de insumo actualizado.');
 
         return back();

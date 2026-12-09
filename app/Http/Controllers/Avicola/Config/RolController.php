@@ -30,16 +30,20 @@ class RolController extends Controller
 
     public function update(Request $request, Role $rol): RedirectResponse
     {
-        $rol->update($this->validar($request, $rol));
+        $data = $this->validar($request, $rol);
+        $this->sinPerderAdmin(fn () => $rol->update($data));
 
         return back();
     }
 
     public function destroy(Role $rol): RedirectResponse
     {
-        abort_if($rol->users()->exists(), 422, 'El rol tiene usuarios: asignales otro rol antes de borrarlo.');
-        $rol->delete();
-        $this->toast('Rol eliminado.');
+        if ($rol->users()->exists()) {
+            $this->toast('El rol tiene usuarios: asignales otro rol antes de borrarlo.', 'error');
+        } else {
+            $rol->delete();
+            $this->toast('Rol eliminado.');
+        }
 
         return back();
     }

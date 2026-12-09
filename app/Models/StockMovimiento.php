@@ -5,7 +5,24 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $producto_id
+ * @property int $deposito_id
+ * @property Carbon $fecha_produccion
+ * @property int $cajones
+ * @property string $tipo
+ * @property string|null $turno
+ * @property int|null $user_id
+ * @property int|null $pedido_id
+ * @property Carbon $created_at
+ * @property-read Producto $producto
+ * @property-read Deposito $deposito
+ * @property-read User|null $user
+ * @property-read Pedido|null $pedido
+ */
 #[Fillable(['producto_id', 'deposito_id', 'fecha_produccion', 'cajones', 'tipo', 'turno', 'user_id', 'pedido_id', 'created_at'])]
 class StockMovimiento extends Model
 {
@@ -14,21 +31,25 @@ class StockMovimiento extends Model
         return ['fecha_produccion' => 'date:Y-m-d', 'cajones' => 'integer'];
     }
 
+    /** @return BelongsTo<Producto, $this> */
     public function producto(): BelongsTo
     {
         return $this->belongsTo(Producto::class);
     }
 
+    /** @return BelongsTo<Deposito, $this> */
     public function deposito(): BelongsTo
     {
         return $this->belongsTo(Deposito::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    /** @return BelongsTo<Pedido, $this> */
     public function pedido(): BelongsTo
     {
         return $this->belongsTo(Pedido::class);

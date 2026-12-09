@@ -43,12 +43,17 @@ class StockTest extends TestCase
         $this->assertSame(100, Stock::totales()[$clave], 'pendiente no descuenta');
         $this->assertSame(30, Stock::reservado()[$clave], 'pero reserva');
 
-        $this->actingAs($admin)->patch(route('avicola.hoja-ruta.estado', $pedido), ['estado' => 'entregado']);
+        $this->actingAs($admin)->put(route('avicola.pedidos.update', $pedido), $this->datosPedido('para_despachar', 30, $admin->id));
+        $this->actingAs($admin)->patch(route('avicola.hoja-ruta.estado', $pedido), ['estado' => 'en_camino']);
         $this->assertSame(70, Stock::totales()[$clave]);
         $this->assertArrayNotHasKey($clave, Stock::reservado()->all());
 
+        $this->actingAs($admin)->patch(route('avicola.hoja-ruta.estado', $pedido), ['estado' => 'para_despachar']);
+        $this->assertSame(100, Stock::totales()[$clave], 'si vuelve sin entregarse, el stock regresa');
+
         $this->actingAs($admin)->put(route('avicola.pedidos.update', $pedido), $this->datosPedido('cancelado', 30, $admin->id));
-        $this->assertSame(100, Stock::totales()[$clave], 'cancelar devuelve el stock');
+        $this->assertSame(100, Stock::totales()[$clave]);
+        $this->assertArrayNotHasKey($clave, Stock::reservado()->all(), 'cancelado no reserva');
     }
 
     public function test_editar_stock_registra_la_diferencia_como_ajuste(): void

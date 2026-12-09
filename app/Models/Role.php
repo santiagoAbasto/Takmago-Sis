@@ -6,6 +6,13 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property int $id
+ * @property string $nombre
+ * @property array<string, string> $permisos
+ * @property bool $es_chofer
+ * @property int|null $users_count
+ */
 #[Fillable(['nombre', 'permisos', 'es_chofer'])]
 class Role extends Model
 {
@@ -33,6 +40,7 @@ class Role extends Model
         return ['permisos' => 'array', 'es_chofer' => 'boolean'];
     }
 
+    /** @return HasMany<User, $this> */
     public function users(): HasMany
     {
         return $this->hasMany(User::class);

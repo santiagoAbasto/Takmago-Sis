@@ -7,12 +7,14 @@ use App\Models\Cliente;
 use App\Models\Deposito;
 use App\Models\HojaRuta;
 use App\Models\Pedido;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -76,6 +78,7 @@ class HojaRutaController extends Controller
             'camiones' => Pedido::query()->whereNotNull('camion')->distinct()->orderBy('camion')->pluck('camion'),
             // En la hoja de ruta se habla de despacho y entrega (así figura en el diseño).
             'estados' => ['para_despachar' => 'Para despachar', 'en_camino' => 'En camino', 'entregado' => 'Entregado'],
+            'transiciones' => Pedido::TRANSICIONES,
         ]);
     }
 
@@ -84,7 +87,7 @@ class HojaRutaController extends Controller
         $data = $request->validate([
             'pedidos' => ['required', 'array', 'min:1'],
             'pedidos.*' => [Rule::exists('pedidos', 'id')->whereIn('estado', self::ESTADOS)],
-            'deposito_id' => ['required', Rule::exists('depositos', 'id')],
+            'deposito_id' => ['required', $this->activo('depositos')],
             'fecha' => ['required', 'date'],
         ], ['pedidos.required' => 'Seleccioná al menos un pedido.']);
 
@@ -99,7 +102,7 @@ class HojaRutaController extends Controller
                 'camion' => $pedidos->pluck('camion')->unique()->count() === 1 ? $pedidos->first()->camion : null,
                 'created_by' => $request->user()->id,
             ]);
-            $this->ordenar($hoja, $this->masCercano(Deposito::find($data['deposito_id']), $pedidos));
+            $this->ordenar($hoja, $this->masCercano(Deposito::whereKey($data['deposito_id'])->firstOrFail(), $pedidos));
 
             return $hoja;
         });
@@ -107,8 +110,10 @@ class HojaRutaController extends Controller
         return to_route('avicola.hoja-ruta.show', $hoja);
     }
 
-    public function show(HojaRuta $hojaRuta): Response
+    public function show(Request $request, HojaRuta $hojaRuta): Response
     {
+        $this->autorizar($request->user(), $hojaRuta);
+
         return Inertia::render('avicola/hoja-ruta/show', [
             'hoja' => $hojaRuta->load(['deposito', 'creador:id,name', 'pedidos.cliente', 'pedidos.items:id,pedido_id,producto_id,cajones']),
             'productos' => $this->productos(),
@@ -123,18 +128,19 @@ class HojaRutaController extends Controller
             'orden' => ['nullable', 'array'],
             'orden.*' => [Rule::exists('pedidos', 'id')->where('hoja_ruta_id', $hojaRuta->id)],
             'optimizar' => ['nullable', 'boolean'],
-            'chofer_id' => ['nullable', Rule::exists('users', 'id')],
+            'chofer_id' => ['nullable', Rule::in($this->choferes()->modelKeys())],
             'camion' => ['nullable', 'string', 'max:20'],
-        ]);
+        ], ['chofer_id.in' => 'Elegí un chofer activo.']);
+        $this->autorizar($request->user(), $hojaRuta);
 
-        DB::transaction(function () use ($hojaRuta, $data) {
+        DB::transaction(function () use ($hojaRuta, $data, $request) {
             $hojaRuta->update(collect($data)->only(['chofer_id', 'camion'])->all());
             $hojaRuta->pedidos()->update(collect($data)->only(['chofer_id', 'camion'])->all());
 
             if ($data['optimizar'] ?? false) {
                 $this->ordenar($hojaRuta, $this->masCercano($hojaRuta->deposito, $hojaRuta->pedidos()->with('cliente')->get()));
             } elseif (isset($data['orden'])) {
-                $this->ordenar($hojaRuta, collect($data['orden']));
+                $this->ordenar($hojaRuta, $request->collect('orden')->map(fn ($id) => (int) $id)->values());
             }
         });
 
@@ -143,14 +149,24 @@ class HojaRutaController extends Controller
 
     public function despachar(Request $request, HojaRuta $hojaRuta): RedirectResponse
     {
-        DB::transaction(function () use ($hojaRuta, $request) {
-            $hojaRuta->update(['estado' => 'despachada']);
+        $this->autorizar($request->user(), $hojaRuta);
 
-            foreach ($hojaRuta->pedidos()->where('estado', 'para_despachar')->get() as $pedido) {
-                $pedido->update(['estado' => 'en_camino']);
-                $pedido->syncStock($request->user()->id);
-            }
-        });
+        // Sale todo o nada: si a un pedido le falta stock, la hoja no se despacha y se avisa qué falta.
+        try {
+            DB::transaction(function () use ($hojaRuta, $request) {
+                $hojaRuta->update(['estado' => 'despachada']);
+
+                foreach ($hojaRuta->pedidos()->where('estado', 'para_despachar')->get() as $pedido) {
+                    $pedido->update(['estado' => 'en_camino']);
+                    $pedido->syncStock($request->user()->id);
+                }
+            });
+        } catch (ValidationException $e) {
+            $this->toast($e->getMessage(), 'error');
+
+            return back();
+        }
+
         $this->toast('Hoja de ruta despachada: los pedidos salieron del stock.');
 
         return back();
@@ -158,14 +174,36 @@ class HojaRutaController extends Controller
 
     public function estado(Request $request, Pedido $pedido): RedirectResponse
     {
-        $data = $request->validate(['estado' => ['required', Rule::in(self::ESTADOS)]]);
         $user = $request->user();
         abort_if($user->esChofer() && $pedido->chofer_id !== $user->id, 403);
+        // Desde la hoja de ruta solo se mueven pedidos que ya están en ella, y por los pasos permitidos.
+        abort_unless(in_array($pedido->estado, self::ESTADOS, true), 404);
+        $data = $request->validate(['estado' => ['required', Rule::in(self::ESTADOS)]]);
 
-        $pedido->update($data);
-        $pedido->syncStock($user->id);
+        if (! $pedido->puedePasarA($data['estado'])) {
+            $this->toast('Un pedido entregado solo puede volver a «En camino».', 'error');
+
+            return back();
+        }
+
+        try {
+            DB::transaction(function () use ($pedido, $data, $user) {
+                $pedido->update($data);
+                $pedido->syncStock($user->id);
+            });
+        } catch (ValidationException $e) {
+            $this->toast($e->getMessage(), 'error');
+        }
 
         return back();
+    }
+
+    /** Un chofer solo ve y mueve las hojas en las que tiene pedidos. */
+    private function autorizar(User $user, HojaRuta $hoja): void
+    {
+        abort_if($user->esChofer()
+            && $hoja->chofer_id !== $user->id
+            && ! $hoja->pedidos()->where('chofer_id', $user->id)->exists(), 403, 'Esta hoja de ruta es de otro chofer.');
     }
 
     /** @param Collection<int, int> $ids */

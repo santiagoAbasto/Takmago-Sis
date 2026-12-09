@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Middleware\EnsureActivo;
 use App\Http\Middleware\EnsurePermiso;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -20,6 +22,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['permiso' => EnsurePermiso::class]);
 
         $middleware->web(append: [
+            EnsureActivo::class,
+            SecurityHeaders::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);

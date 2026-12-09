@@ -6,11 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Deposito;
 use App\Models\Producto;
 use App\Models\StockMovimiento;
+use App\Support\Stock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -70,8 +71,15 @@ class ProduccionController extends Controller
     public function update(Request $request, StockMovimiento $movimiento): RedirectResponse
     {
         abort_unless($movimiento->tipo === 'produccion', 404);
-        $data = $this->validar($request);
-        $movimiento->update(collect($data)->only(['producto_id', 'deposito_id', 'turno', 'cajones'])->all());
+        $data = $this->validar($request, $movimiento);
+
+        DB::transaction(function () use ($movimiento, $data) {
+            // Lo que se le quita a este registro tiene que seguir en el depósito: si ya salió en pedidos, no se puede.
+            $antes = $movimiento->producto_id.'-'.$movimiento->deposito_id;
+            $despues = $data['producto_id'].'-'.$data['deposito_id'];
+            Stock::exigir([$antes => $movimiento->cajones - ($antes === $despues ? $data['cajones'] : 0)], 'cajones', 'Ese cambio deja el stock en negativo: parte de esta producción ya salió.');
+            $movimiento->update(collect($data)->only(['producto_id', 'deposito_id', 'turno', 'cajones'])->all());
+        });
         $this->toast('Registro actualizado.');
 
         return back();
@@ -80,7 +88,18 @@ class ProduccionController extends Controller
     public function destroy(StockMovimiento $movimiento): RedirectResponse
     {
         abort_unless($movimiento->tipo === 'produccion', 404);
-        $movimiento->delete();
+
+        try {
+            DB::transaction(function () use ($movimiento) {
+                Stock::exigir([$movimiento->producto_id.'-'.$movimiento->deposito_id => $movimiento->cajones], 'cajones', 'No se puede borrar: parte de esta producción ya salió.');
+                $movimiento->delete();
+            });
+        } catch (ValidationException $e) {
+            $this->toast($e->getMessage(), 'error');
+
+            return back();
+        }
+
         $this->toast('Registro eliminado.');
 
         return back();
@@ -90,30 +109,25 @@ class ProduccionController extends Controller
     {
         $registros = $this->consulta($this->filtros($request))->with(['user:id,name', 'deposito:id,nombre', 'producto'])->latest()->get();
 
-        return response()->streamDownload(function () use ($registros) {
-            $out = fopen('php://output', 'w');
-            fputcsv($out, ['Fecha', 'Hora', 'Depósito', 'Turno', 'Código', 'Producto', 'Total cajones', 'Operario']);
-            foreach ($registros as $r) {
-                fputcsv($out, [$r->created_at->format('d/m/Y'), $r->created_at->format('H:i'), $r->deposito->nombre,
-                    $r->turno === 'manana' ? 'Mañana' : 'Tarde', $r->producto->codigo, $r->producto->nombre, $r->cajones, $r->user?->name]);
-            }
-            fclose($out);
-        }, 'produccion-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return $this->csv('produccion-'.now()->format('Y-m-d').'.csv',
+            ['Fecha', 'Hora', 'Depósito', 'Turno', 'Código', 'Producto', 'Total cajones', 'Operario'],
+            $registros->map(fn (StockMovimiento $r) => [$r->created_at->format('d/m/Y'), $r->created_at->format('H:i'), $r->deposito->nombre,
+                $r->turno === 'manana' ? 'Mañana' : 'Tarde', $r->producto->codigo, $r->producto->nombre, $r->cajones, $r->user?->name]));
     }
 
     /** @return array<string, mixed> */
-    private function validar(Request $request): array
+    private function validar(Request $request, ?StockMovimiento $movimiento = null): array
     {
         $data = $request->validate([
-            'producto_id' => ['required', Rule::exists('productos', 'id')],
-            'deposito_id' => ['required', Rule::exists('depositos', 'id')],
+            'producto_id' => ['required', $this->activo('productos', $movimiento?->producto_id)],
+            'deposito_id' => ['required', $this->activo('depositos', $movimiento?->deposito_id)],
             'turno' => ['required', 'in:manana,tarde'],
             'pallets' => ['nullable', 'integer', 'min:0', 'max:1000'],
             'cajones' => ['nullable', 'integer', 'min:0', 'max:100000'],
         ], ['deposito_id.required' => 'Elegí el depósito.', 'producto_id.required' => 'Elegí el producto.']);
 
         // Pallets y cajones se suman: 2 pallets + 8 cajones = 2 × cajones por pallet + 8.
-        $porPallet = Producto::find($data['producto_id'])->cajones_por_pallet ?? 0;
+        $porPallet = (int) Producto::whereKey($data['producto_id'])->value('cajones_por_pallet');
         $data['cajones'] = ($data['pallets'] ?? 0) * $porPallet + ($data['cajones'] ?? 0);
 
         if ($data['cajones'] < 1) {
@@ -135,7 +149,10 @@ class ProduccionController extends Controller
         ]) + ['dias' => '7'];
     }
 
-    /** @param array<string, mixed> $f */
+    /**
+     * @param  array<string, mixed>  $f
+     * @return Builder<StockMovimiento>
+     */
     private function consulta(array $f): Builder
     {
         $dias = $f['dias'] ?? '7';

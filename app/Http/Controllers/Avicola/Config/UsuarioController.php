@@ -35,17 +35,30 @@ class UsuarioController extends Controller
     public function update(Request $request, User $usuario): RedirectResponse
     {
         $data = $this->validar($request, $usuario);
-        abort_if($usuario->is($request->user()) && ! $data['activo'], 422, 'No podés darte de baja a vos mismo.');
-        $usuario->update(array_filter($data, fn ($v, $k) => $k !== 'password' || filled($v), ARRAY_FILTER_USE_BOTH));
-        $this->toast('Usuario actualizado.');
+
+        // Nadie se saca acceso a sí mismo por error: la baja o el cambio de rol propio los hace otro administrador.
+        if ($usuario->is($request->user()) && (! ($data['activo'] ?? true) || (int) $data['role_id'] !== $usuario->role_id)) {
+            $this->toast('No podés darte de baja ni cambiarte el rol a vos mismo: pedíselo a otro administrador.', 'error');
+
+            return back();
+        }
+
+        if ($this->sinPerderAdmin(fn () => $usuario->update(array_filter($data, fn ($v, $k) => $k !== 'password' || filled($v), ARRAY_FILTER_USE_BOTH)))) {
+            $this->toast('Usuario actualizado.');
+        }
 
         return back();
     }
 
     public function destroy(Request $request, User $usuario): RedirectResponse
     {
-        abort_if($usuario->is($request->user()), 422, 'No podés borrar tu propio usuario.');
-        $this->borrarODarDeBaja($usuario, 'Usuario');
+        if ($usuario->is($request->user())) {
+            $this->toast('No podés borrar tu propio usuario.', 'error');
+
+            return back();
+        }
+
+        $this->sinPerderAdmin(fn () => $this->borrarODarDeBaja($usuario, 'Usuario'));
 
         return back();
     }
@@ -58,7 +71,7 @@ class UsuarioController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($usuario)],
             'password' => [$usuario ? 'nullable' : 'required', Password::defaults()],
             'role_id' => ['required', Rule::exists('roles', 'id')],
-            'deposito_id' => ['nullable', Rule::exists('depositos', 'id')],
+            'deposito_id' => ['nullable', $this->activo('depositos', $usuario?->deposito_id)],
             'turno' => ['nullable', 'in:manana,tarde'],
             'activo' => ['boolean'],
         ]);

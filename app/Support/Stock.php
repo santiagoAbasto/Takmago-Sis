@@ -2,11 +2,14 @@
 
 namespace App\Support;
 
+use App\Models\Deposito;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
+use App\Models\Producto;
 use App\Models\StockMovimiento;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Stock de producto terminado, en cajones.
@@ -29,20 +32,20 @@ final class Stock
             ->selectRaw('producto_id, deposito_id, fecha_produccion, SUM(cajones) as total')
             ->groupBy('producto_id', 'deposito_id', 'fecha_produccion')
             ->orderBy('fecha_produccion')
-            ->get()
+            ->toBase()->get()
             ->groupBy(fn ($r) => $r->producto_id.'-'.$r->deposito_id);
 
         $salidas = $base()->where('cajones', '<', 0)
             ->selectRaw('producto_id, deposito_id, -SUM(cajones) as total')
             ->groupBy('producto_id', 'deposito_id')
-            ->get()
+            ->toBase()->get()
             ->keyBy(fn ($r) => $r->producto_id.'-'.$r->deposito_id);
 
         $lotes = collect();
         $hoy = Carbon::today()->toDateString();
 
         foreach ($entradas->keys()->merge($salidas->keys())->unique() as $clave) {
-            [$productoId, $depositoIdLote] = array_map('intval', explode('-', $clave));
+            [$productoId, $depositoIdLote] = array_map('intval', explode('-', (string) $clave));
             $resta = (int) ($salidas[$clave]->total ?? 0);
 
             foreach ($entradas[$clave] ?? [] as $entrada) {
@@ -81,7 +84,7 @@ final class Stock
             ->when($exceptoPedidoId, fn ($q) => $q->where('pedidos.id', '!=', $exceptoPedidoId))
             ->selectRaw('pedido_items.producto_id, pedido_items.deposito_id, SUM(pedido_items.cajones) as total')
             ->groupBy('pedido_items.producto_id', 'pedido_items.deposito_id')
-            ->get()
+            ->toBase()->get()
             ->mapWithKeys(fn ($r) => [$r->producto_id.'-'.$r->deposito_id => (int) $r->total]);
     }
 
@@ -96,7 +99,42 @@ final class Stock
             ->when($depositoId, fn ($q) => $q->where('deposito_id', $depositoId))
             ->selectRaw('producto_id, deposito_id, SUM(cajones) as total')
             ->groupBy('producto_id', 'deposito_id')
-            ->get()
+            ->toBase()->get()
             ->mapWithKeys(fn ($r) => [$r->producto_id.'-'.$r->deposito_id => (int) $r->total]);
+    }
+
+    /**
+     * Frena la operación si en algún "producto-deposito" no hay los cajones que se necesitan.
+     * Bloquea antes las filas de esos productos: dos salidas a la vez no pueden llevarse el mismo stock.
+     * Se llama dentro de una transacción.
+     *
+     * @param  array<string, int>  $necesario  cajones por "producto-deposito"
+     */
+    public static function exigir(array $necesario, string $campo, string $motivo): void
+    {
+        $necesario = array_filter($necesario, fn (int $cajones) => $cajones > 0);
+
+        if (! $necesario) {
+            return;
+        }
+
+        $codigos = Producto::query()->whereIn('id', array_map(fn ($k) => (int) $k, array_keys($necesario)))
+            ->lockForUpdate()->pluck('codigo', 'id');
+        $depositos = Deposito::query()->pluck('nombre', 'id');
+        $totales = self::totales();
+        $faltan = [];
+
+        foreach ($necesario as $clave => $cajones) {
+            $hay = $totales[$clave] ?? 0;
+
+            if ($hay < $cajones) {
+                [$productoId, $depositoId] = explode('-', $clave);
+                $faltan[] = "{$codigos[$productoId]} en {$depositos[$depositoId]}: hay {$hay} cajones y se necesitan {$cajones}.";
+            }
+        }
+
+        if ($faltan) {
+            throw ValidationException::withMessages([$campo => $motivo.' '.implode(' ', $faltan)]);
+        }
     }
 }

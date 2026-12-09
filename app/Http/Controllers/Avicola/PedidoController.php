@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Cliente;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
-use App\Models\User;
 use App\Support\Stock;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -98,6 +97,12 @@ class PedidoController extends Controller
 
     public function destroy(Pedido $pedido): RedirectResponse
     {
+        if ($pedido->salio()) {
+            $this->toast('Este pedido ya salió del depósito y no se puede borrar. Si volvió sin entregarse, pasalo a «Listo para entregar» y después cancelalo.', 'error');
+
+            return back();
+        }
+
         $pedido->delete();
         $this->toast('Pedido eliminado.');
 
@@ -106,7 +111,7 @@ class PedidoController extends Controller
 
     public function chofer(Request $request, Pedido $pedido): RedirectResponse
     {
-        $data = $request->validate(['chofer_id' => ['nullable', Rule::exists('users', 'id')]]);
+        $data = $request->validate(['chofer_id' => ['nullable', Rule::in($this->choferes()->modelKeys())]]);
         $pedido->update($data);
 
         return back();
@@ -114,30 +119,41 @@ class PedidoController extends Controller
 
     private function guardar(Pedido $pedido, Request $request): Pedido
     {
+        // Lo que ya salió del depósito conserva sus productos: solo cambian los datos generales y el estado.
+        $salio = $pedido->salio();
+        $items = $pedido->exists ? $pedido->items()->get() : collect();
+
         $data = $request->validate([
-            'cliente_id' => ['required', Rule::exists('clientes', 'id')],
-            'vendedor_id' => ['required', Rule::exists('users', 'id')],
-            'chofer_id' => ['nullable', Rule::exists('users', 'id')],
+            'cliente_id' => ['required', $this->activo('clientes', $pedido->cliente_id)],
+            'vendedor_id' => ['required', Rule::in([...$this->vendedores()->modelKeys(), $pedido->vendedor_id])],
+            'chofer_id' => ['nullable', Rule::in([...$this->choferes()->modelKeys(), $pedido->chofer_id])],
             'camion' => ['nullable', 'string', 'max:20'],
-            'estado' => ['required', Rule::in(array_keys(Pedido::ESTADOS))],
+            'estado' => ['required', Rule::in($pedido->exists ? Pedido::TRANSICIONES[$pedido->estado] : array_keys(Pedido::ESTADOS))],
             'fecha' => ['required', 'date'],
             'fecha_entrega' => ['required', 'date'],
             'lugar_entrega' => ['nullable', 'string', 'max:255'],
             'observaciones' => ['nullable', 'string', 'max:2000'],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.producto_id' => ['required', Rule::exists('productos', 'id')],
-            'items.*.deposito_id' => ['required', Rule::exists('depositos', 'id')],
+            'items' => [$salio ? 'nullable' : 'required', 'array', 'min:1'],
+            'items.*.producto_id' => ['required', $this->activo('productos', ...$items->pluck('producto_id'))],
+            'items.*.deposito_id' => ['required', $this->activo('depositos', ...$items->pluck('deposito_id'))],
             'items.*.cajones' => ['required', 'integer', 'min:1', 'max:100000'],
             'items.*.vencimiento' => ['nullable', 'date'],
         ], [
             'items.required' => 'Agregá al menos un producto.',
             'items.*.cajones.min' => 'La cantidad tiene que ser mayor a cero.',
+            'estado.in' => 'Ese cambio de estado no está permitido: lo que salió del depósito no se cancela, lo finalizado solo vuelve a «En camino» y lo cancelado se reactiva como «Pendiente».',
+            'vendedor_id.in' => 'Elegí un vendedor activo.',
+            'chofer_id.in' => 'Elegí un chofer activo.',
         ]);
 
-        DB::transaction(function () use ($pedido, $data, $request) {
+        DB::transaction(function () use ($pedido, $data, $request, $salio) {
             $pedido->fill(collect($data)->except('items')->all())->save();
-            $pedido->items()->delete();
-            $pedido->items()->createMany($data['items']);
+
+            if (! $salio) {
+                $pedido->items()->delete();
+                $pedido->items()->createMany($data['items']);
+            }
+
             $pedido->syncStock($request->user()->id);
         });
 
@@ -159,16 +175,10 @@ class PedidoController extends Controller
             'choferes' => $this->choferes(),
             'camiones' => Pedido::query()->whereNotNull('camion')->distinct()->orderBy('camion')->pluck('camion'),
             'estados' => Pedido::ESTADOS,
+            'transiciones' => Pedido::TRANSICIONES,
             // Disponible = en depósito − reservado por otros pedidos que todavía no salieron.
             'disponibles' => $totales->keys()->merge($reservado->keys())->unique()
                 ->mapWithKeys(fn ($k) => [$k => ($totales[$k] ?? 0) - ($reservado[$k] ?? 0)]),
         ]);
-    }
-
-    private function vendedores()
-    {
-        return User::query()->where('activo', true)
-            ->whereHas('role', fn ($q) => $q->where('es_chofer', false))
-            ->orderBy('name')->get(['id', 'name']);
     }
 }
