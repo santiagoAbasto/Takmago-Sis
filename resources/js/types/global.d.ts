@@ -1,3 +1,4 @@
+import type { Sistema } from '@/lib/sistema';
 import type { Auth } from '@/types/auth';
 
 declare module 'react' {
@@ -12,6 +13,8 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            /** Sistema en el que se está (null en el hub y en el perfil). */
+            sistema: Sistema | null;
             [key: string]: unknown;
         };
     }

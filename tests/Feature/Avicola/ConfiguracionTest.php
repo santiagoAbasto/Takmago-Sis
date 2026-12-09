@@ -45,18 +45,18 @@ class ConfiguracionTest extends TestCase
         }
         $antes = $modelo::count();
 
-        $this->actingAs($admin)->post(route("avicola.config.{$seccion}.store"), $alta)->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route("sistema.config.{$seccion}.store"), $alta)->assertSessionHasNoErrors();
         $registro = $modelo::query()->latest('id')->firstOrFail();
         $this->assertSame($antes + 1, $modelo::count());
 
         $parametro = ['usuarios' => 'usuario', 'roles' => 'rol', 'productos' => 'producto', 'clientes' => 'cliente', 'depositos' => 'deposito', 'insumos' => 'insumo'][$seccion];
         $datos = $seccion === 'usuarios' ? [...$alta, 'password' => null, ...$cambio] : [...$alta, ...$cambio];
-        $this->actingAs($admin)->put(route("avicola.config.{$seccion}.update", [$parametro => $registro]), $datos)->assertSessionHasNoErrors();
+        $this->actingAs($admin)->put(route("sistema.config.{$seccion}.update", [$parametro => $registro]), $datos)->assertSessionHasNoErrors();
         foreach ($cambio as $campo => $valor) {
             $this->assertSame($valor, $registro->refresh()->{$campo});
         }
 
-        $this->actingAs($admin)->delete(route("avicola.config.{$seccion}.destroy", [$parametro => $registro]))->assertRedirect();
+        $this->actingAs($admin)->delete(route("sistema.config.{$seccion}.destroy", [$parametro => $registro]))->assertRedirect();
         $this->assertModelMissing($registro);
     }
 
@@ -64,7 +64,7 @@ class ConfiguracionTest extends TestCase
     {
         $lector = $this->usuario(['productos' => 'ver']);
 
-        $this->actingAs($lector)->get(route('avicola.config.productos.index'))->assertOk();
-        $this->actingAs($lector)->post(route('avicola.config.productos.store'), ['codigo' => 'X', 'nombre' => 'X', 'categoria' => 'blanco'])->assertForbidden();
+        $this->actingAs($lector)->get(route('sistema.config.productos.index'))->assertOk();
+        $this->actingAs($lector)->post(route('sistema.config.productos.store'), ['codigo' => 'X', 'nombre' => 'X', 'categoria' => 'blanco'])->assertForbidden();
     }
 }

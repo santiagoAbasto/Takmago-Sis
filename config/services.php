@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    // Motor de ruteo para la hoja de ruta (API de OSRM). El servidor público de demostración sirve para probar;
+    // en producción conviene uno propio o contratado. Vacío: el recorrido se estima en línea recta.
+    'ruteo' => [
+        'url' => env('RUTEO_URL', 'https://router.project-osrm.org'),
+        'perfil' => env('RUTEO_PERFIL', 'driving'),
+        'timeout' => (int) env('RUTEO_TIMEOUT', 8),
+    ],
+
 ];

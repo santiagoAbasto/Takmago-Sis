@@ -9,8 +9,8 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
-import type { Categoria, Paginado } from '@/lib/avicola';
-import { COLOR_CATEGORIA, COLOR_ESTADO, iniciales } from '@/lib/avicola';
+import type { Categoria, Paginado } from '@/lib/takmago';
+import { COLOR_CATEGORIA, COLOR_ESTADO, iniciales } from '@/lib/takmago';
 import { cn } from '@/lib/utils';
 import type { RouteDefinition } from '@/wayfinder';
 
@@ -139,8 +139,8 @@ export function Encabezado({
                     ))}
                 </nav>
             )}
-            <div className="flex items-center justify-between gap-6">
-                <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+                <div className="flex min-w-0 items-center gap-4">
                     {volver && (
                         <Link
                             href={volver}
@@ -151,7 +151,7 @@ export function Encabezado({
                         </Link>
                     )}
                     <div>
-                        <h1 className="text-[28px] leading-9 font-bold text-tinta">
+                        <h1 className="text-[24px] leading-8 font-bold text-tinta sm:text-[28px] sm:leading-9">
                             {titulo}
                         </h1>
                         {bajada && (
@@ -169,7 +169,7 @@ export function Encabezado({
                 {acciones && (
                     <div
                         className={cn(
-                            'flex shrink-0 items-center gap-3',
+                            'flex flex-wrap items-center gap-3 sm:shrink-0',
                             accionesAbajo && 'self-end',
                         )}
                     >
@@ -198,7 +198,7 @@ export function Solapas({
     return (
         <div
             className={cn(
-                'mt-6 flex h-9 gap-6 border-b border-linea-suave',
+                'mt-6 flex h-9 gap-6 overflow-x-auto overflow-y-hidden border-b border-linea-suave whitespace-nowrap',
                 className,
             )}
         >
@@ -208,7 +208,7 @@ export function Solapas({
                     href={s.href}
                     preserveScroll
                     className={cn(
-                        'flex h-[35px] items-start gap-2 border-b-2 px-1 pt-1 text-[14px] leading-[normal] transition-colors',
+                        'flex h-[35px] shrink-0 items-start gap-2 border-b-2 px-1 pt-1 text-[14px] leading-[normal] transition-colors',
                         s.activa
                             ? 'border-verde font-semibold text-verde-texto'
                             : 'border-transparent font-medium text-tinta-2 hover:text-tinta',
@@ -268,8 +268,8 @@ export function TarjetaTitulo({
     return (
         <div
             className={cn(
-                'flex items-center justify-between gap-4',
-                !sinRelleno && 'px-6 py-5',
+                'flex flex-wrap items-center justify-between gap-4',
+                !sinRelleno && 'px-4 py-5 sm:px-6',
             )}
         >
             <div>
@@ -285,8 +285,8 @@ export function TarjetaTitulo({
             {acciones && (
                 <div
                     className={cn(
-                        'flex shrink-0 items-center gap-3',
-                        accionesArriba && 'self-start',
+                        'flex flex-wrap items-center gap-3 sm:shrink-0',
+                        accionesArriba && 'sm:self-start',
                     )}
                 >
                     {acciones}
@@ -298,7 +298,7 @@ export function TarjetaTitulo({
 
 export function Herramientas({ children }: { children: ReactNode }) {
     return (
-        <div className="flex items-center gap-3 border-b border-linea p-4">
+        <div className="flex flex-wrap items-center gap-3 border-b border-linea p-4">
             {children}
         </div>
     );
@@ -331,7 +331,7 @@ export function Buscador({
     return (
         <label
             className={cn(
-                'relative flex h-10 w-[420px] items-center',
+                'relative flex h-10 w-full items-center sm:w-[420px]',
                 className,
             )}
         >
@@ -371,7 +371,7 @@ export function SelectFiltro({
     return (
         <label
             className={cn(
-                'relative flex h-10 w-[240px] items-center gap-1.5 rounded-lg border border-borde bg-white px-3 text-[14px] leading-[18px] focus-within:border-verde',
+                'relative flex h-10 w-full items-center gap-1.5 rounded-lg border border-borde bg-white px-3 text-[14px] leading-[18px] focus-within:border-verde sm:w-[240px]',
                 className,
             )}
         >
@@ -455,7 +455,7 @@ export function Pie({
     derecha?: ReactNode;
 }) {
     return (
-        <div className="flex h-[45px] items-center justify-between bg-cabecera px-4 text-[13px] leading-[17px] text-tinta-2">
+        <div className="flex min-h-[45px] flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-cabecera px-4 py-2 text-[13px] leading-[17px] text-tinta-2">
             <span>{izquierda}</span>
             {derecha && (
                 <span className="font-semibold text-tinta">{derecha}</span>
@@ -684,11 +684,11 @@ export function Contador({
                     type="button"
                     aria-label={`Restar 1 (${unidad})`}
                     onClick={() => onChange(Math.max(min, valor - 1))}
-                    className="inline-flex size-[72px] cursor-pointer items-center justify-center rounded-xl border border-borde bg-white text-tinta hover:bg-cabecera"
+                    className="inline-flex size-[60px] shrink-0 cursor-pointer items-center justify-center rounded-xl border border-borde bg-white text-tinta hover:bg-cabecera sm:size-[72px]"
                 >
                     <Icono nombre="menos" size={24} />
                 </button>
-                <label className="flex h-[72px] w-[260px] flex-col items-center justify-center rounded-xl border-2 border-verde bg-white py-2">
+                <label className="flex h-[60px] min-w-0 flex-1 flex-col items-center justify-center rounded-xl border-2 border-verde bg-white py-2 sm:h-[72px] sm:w-[260px] sm:flex-none">
                     <input
                         type="number"
                         inputMode="numeric"
@@ -707,12 +707,12 @@ export function Contador({
                     type="button"
                     aria-label={`Sumar 1 (${unidad})`}
                     onClick={() => onChange(valor + 1)}
-                    className="inline-flex size-[72px] cursor-pointer items-center justify-center rounded-xl bg-verde text-white hover:bg-[#276f36]"
+                    className="inline-flex size-[60px] shrink-0 cursor-pointer items-center justify-center rounded-xl bg-verde text-white hover:bg-[#276f36] sm:size-[72px]"
                 >
                     <Icono nombre="plus" size={24} />
                 </button>
             </div>
-            <div className="flex items-center gap-2 text-[13px] leading-[17px] font-medium text-tinta-2">
+            <div className="flex flex-wrap items-center gap-2 text-[13px] leading-[17px] font-medium text-tinta-2">
                 Sumar rápido:
                 {rapidos.map((r) => (
                     <button

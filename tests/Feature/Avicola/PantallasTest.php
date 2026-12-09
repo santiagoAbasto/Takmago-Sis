@@ -17,20 +17,20 @@ class PantallasTest extends TestCase
         $this->crearBase();
         $admin = $this->admin();
         $this->producir(100, '2026-12-01');
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('para_despachar', 10, $admin->id));
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('para_despachar', 10, $admin->id));
         $pedido = Pedido::firstOrFail();
-        $this->actingAs($admin)->post(route('avicola.hoja-ruta.store'), ['pedidos' => [$pedido->id], 'deposito_id' => $this->deposito->id, 'fecha' => '2026-12-10']);
+        $this->actingAs($admin)->post(route('sistema.hoja-ruta.store'), ['pedidos' => [$pedido->id], 'deposito_id' => $this->deposito->id, 'fecha' => '2026-12-10']);
 
         $rutas = [
             route('sistemas'), route('profile.edit'),
-            route('avicola.dashboard'), route('avicola.pedidos.index'), route('avicola.pedidos.create'), route('avicola.pedidos.edit', $pedido),
-            route('avicola.hoja-ruta.index'), route('avicola.hoja-ruta.show', HojaRuta::firstOrFail()),
-            route('avicola.produccion.create'), route('avicola.produccion.index'), route('avicola.produccion.export'),
-            route('avicola.ingreso-insumos.create'), route('avicola.ingreso-insumos.index'),
-            route('avicola.stock.index'), route('avicola.stock.insumos'),
-            route('avicola.reporte.index'), route('avicola.reporte.export'),
-            route('avicola.config.index'),
-            ...array_map(fn ($s) => route("avicola.config.{$s}.index"), ['usuarios', 'roles', 'productos', 'clientes', 'depositos', 'insumos']),
+            route('sistema.dashboard'), route('sistema.pedidos.index'), route('sistema.pedidos.create'), route('sistema.pedidos.edit', $pedido),
+            route('sistema.hoja-ruta.index'), route('sistema.hoja-ruta.show', HojaRuta::firstOrFail()),
+            route('sistema.produccion.create'), route('sistema.produccion.index'), route('sistema.produccion.export'),
+            route('sistema.ingreso-insumos.create'), route('sistema.ingreso-insumos.index'),
+            route('sistema.stock.index'), route('sistema.stock.insumos'),
+            route('sistema.reporte.index'), route('sistema.reporte.export'),
+            route('sistema.config.index'),
+            ...array_map(fn ($s) => route("sistema.config.{$s}.index"), ['usuarios', 'roles', 'productos', 'clientes', 'depositos', 'insumos']),
         ];
 
         foreach ($rutas as $url) {
@@ -43,8 +43,8 @@ class PantallasTest extends TestCase
         $this->crearBase();
         $nadie = $this->usuario();
 
-        foreach (['avicola.dashboard', 'avicola.pedidos.index', 'avicola.hoja-ruta.index', 'avicola.produccion.create', 'avicola.ingreso-insumos.create',
-            'avicola.stock.index', 'avicola.reporte.index', 'avicola.config.usuarios.index', 'avicola.config.roles.index'] as $ruta) {
+        foreach (['sistema.dashboard', 'sistema.pedidos.index', 'sistema.hoja-ruta.index', 'sistema.produccion.create', 'sistema.ingreso-insumos.create',
+            'sistema.stock.index', 'sistema.reporte.index', 'sistema.config.usuarios.index', 'sistema.config.roles.index'] as $ruta) {
             $this->actingAs($nadie)->get(route($ruta))->assertForbidden();
         }
     }

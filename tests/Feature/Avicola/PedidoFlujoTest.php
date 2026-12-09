@@ -25,7 +25,7 @@ class PedidoFlujoTest extends TestCase
         $this->producir(10, '2026-12-01');
         $admin = $this->admin();
 
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('en_camino', 30, $admin->id))
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('en_camino', 30, $admin->id))
             ->assertSessionHasErrors('items');
 
         $this->assertSame(0, Pedido::count(), 'no queda un pedido a medias');
@@ -37,7 +37,7 @@ class PedidoFlujoTest extends TestCase
         $this->producir(10, '2026-12-01');
         $admin = $this->admin();
 
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('pendiente', 30, $admin->id))
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 30, $admin->id))
             ->assertSessionHasNoErrors();
 
         $this->assertSame(30, Stock::reservado()->first());
@@ -47,13 +47,13 @@ class PedidoFlujoTest extends TestCase
     {
         $this->producir(50, '2026-12-01');
         $admin = $this->admin();
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('para_despachar', 30, $admin->id));
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('para_despachar', 30, $admin->id));
-        $this->actingAs($admin)->post(route('avicola.hoja-ruta.store'), [
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('para_despachar', 30, $admin->id));
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('para_despachar', 30, $admin->id));
+        $this->actingAs($admin)->post(route('sistema.hoja-ruta.store'), [
             'pedidos' => Pedido::pluck('id')->all(), 'deposito_id' => $this->deposito->id, 'fecha' => '2026-12-10',
         ]);
 
-        $this->actingAs($admin)->post(route('avicola.hoja-ruta.despachar', HojaRuta::firstOrFail()))->assertRedirect();
+        $this->actingAs($admin)->post(route('sistema.hoja-ruta.despachar', HojaRuta::firstOrFail()))->assertRedirect();
 
         $this->assertSame(['para_despachar'], Pedido::pluck('estado')->unique()->values()->all(), 'sale todo o nada');
         $this->assertSame('armada', HojaRuta::firstOrFail()->estado);
@@ -64,13 +64,13 @@ class PedidoFlujoTest extends TestCase
     {
         $this->producir(100, '2026-12-01');
         $admin = $this->admin();
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('en_camino', 30, $admin->id));
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('en_camino', 30, $admin->id));
         $pedido = Pedido::firstOrFail();
 
-        $this->actingAs($admin)->delete(route('avicola.pedidos.destroy', $pedido))->assertRedirect();
+        $this->actingAs($admin)->delete(route('sistema.pedidos.destroy', $pedido))->assertRedirect();
         $this->assertModelExists($pedido);
 
-        $this->actingAs($admin)->put(route('avicola.pedidos.update', $pedido), $this->datosPedido('entregado', 50, $admin->id))
+        $this->actingAs($admin)->put(route('sistema.pedidos.update', $pedido), $this->datosPedido('entregado', 50, $admin->id))
             ->assertSessionHasNoErrors();
         $this->assertSame('entregado', $pedido->refresh()->estado);
         $this->assertSame(30, $pedido->items()->sum('cajones'), 'los productos no cambian');
@@ -81,12 +81,12 @@ class PedidoFlujoTest extends TestCase
     {
         $this->producir(30, '2026-12-01');
         $admin = $this->admin();
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('en_camino', 30, $admin->id));
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('en_camino', 30, $admin->id));
         // Saldo negativo heredado de antes de la regla: no tiene que trabar la entrega de lo que ya salió.
         StockMovimiento::create(['producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id,
             'fecha_produccion' => '2026-12-01', 'cajones' => -10, 'tipo' => 'ajuste']);
 
-        $this->actingAs($admin)->patch(route('avicola.hoja-ruta.estado', Pedido::firstOrFail()), ['estado' => 'entregado']);
+        $this->actingAs($admin)->patch(route('sistema.hoja-ruta.estado', Pedido::firstOrFail()), ['estado' => 'entregado']);
 
         $this->assertSame('entregado', Pedido::firstOrFail()->estado);
         $this->assertSame(-10, Stock::totales()->first());
@@ -95,9 +95,9 @@ class PedidoFlujoTest extends TestCase
     public function test_un_pedido_que_no_salio_se_borra(): void
     {
         $admin = $this->admin();
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('pendiente', 5, $admin->id));
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 5, $admin->id));
 
-        $this->actingAs($admin)->delete(route('avicola.pedidos.destroy', Pedido::firstOrFail()))->assertRedirect(route('avicola.pedidos.index'));
+        $this->actingAs($admin)->delete(route('sistema.pedidos.destroy', Pedido::firstOrFail()))->assertRedirect(route('sistema.pedidos.index'));
 
         $this->assertSame(0, Pedido::count());
     }
@@ -106,15 +106,15 @@ class PedidoFlujoTest extends TestCase
     {
         $this->producir(100, '2026-12-01');
         $admin = $this->admin();
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('entregado', 30, $admin->id));
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('entregado', 30, $admin->id));
         $pedido = Pedido::firstOrFail();
 
-        $this->actingAs($admin)->put(route('avicola.pedidos.update', $pedido), $this->datosPedido('cancelado', 30, $admin->id))
+        $this->actingAs($admin)->put(route('sistema.pedidos.update', $pedido), $this->datosPedido('cancelado', 30, $admin->id))
             ->assertSessionHasErrors('estado');
-        $this->actingAs($admin)->patch(route('avicola.hoja-ruta.estado', $pedido), ['estado' => 'para_despachar']);
+        $this->actingAs($admin)->patch(route('sistema.hoja-ruta.estado', $pedido), ['estado' => 'para_despachar']);
         $this->assertSame('entregado', $pedido->refresh()->estado);
 
-        $this->actingAs($admin)->patch(route('avicola.hoja-ruta.estado', $pedido), ['estado' => 'en_camino']);
+        $this->actingAs($admin)->patch(route('sistema.hoja-ruta.estado', $pedido), ['estado' => 'en_camino']);
         $this->assertSame('en_camino', $pedido->refresh()->estado, 'un error de carga se corrige volviendo a «En camino»');
         $this->assertSame(70, Stock::totales()->first());
     }
@@ -122,25 +122,25 @@ class PedidoFlujoTest extends TestCase
     public function test_no_se_usan_clientes_dados_de_baja_pero_los_pedidos_viejos_se_siguen_editando(): void
     {
         $admin = $this->admin();
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('pendiente', 5, $admin->id));
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 5, $admin->id));
         $this->cliente->update(['activo' => false]);
 
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('pendiente', 5, $admin->id))
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 5, $admin->id))
             ->assertSessionHasErrors('cliente_id');
-        $this->actingAs($admin)->put(route('avicola.pedidos.update', Pedido::firstOrFail()), $this->datosPedido('en_preparacion', 5, $admin->id))
+        $this->actingAs($admin)->put(route('sistema.pedidos.update', Pedido::firstOrFail()), $this->datosPedido('en_preparacion', 5, $admin->id))
             ->assertSessionHasNoErrors();
     }
 
     public function test_vendedor_y_chofer_tienen_que_ser_usuarios_activos_del_rol_correcto(): void
     {
         $admin = $this->admin();
-        $chofer = $this->usuario(chofer: true);
+        $chofer = $this->usuario(['hoja_ruta' => 'editar'], chofer: true);
 
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('pendiente', 5, $chofer->id))
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 5, $chofer->id))
             ->assertSessionHasErrors('vendedor_id');
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), [...$this->datosPedido('pendiente', 5, $admin->id), 'chofer_id' => $admin->id])
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), [...$this->datosPedido('pendiente', 5, $admin->id), 'chofer_id' => $admin->id])
             ->assertSessionHasErrors('chofer_id');
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), [...$this->datosPedido('pendiente', 5, $admin->id), 'chofer_id' => $chofer->id])
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), [...$this->datosPedido('pendiente', 5, $admin->id), 'chofer_id' => $chofer->id])
             ->assertSessionHasNoErrors();
     }
 }

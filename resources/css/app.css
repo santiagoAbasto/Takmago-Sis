@@ -258,3 +258,20 @@
 .takmago-mosaico {
     filter: saturate(0.25) brightness(1.08) contrast(0.85);
 }
+
+/* Hoja de ruta: la línea del recorrido se puede arrastrar para agregar un desvío. */
+.leaflet-interactive.takmago-tramo-editable {
+    cursor: grab;
+}
+
+/* Desvío: punto por el que se obliga a pasar el recorrido (blanco con borde verde, como los marcadores). */
+.takmago-desvio {
+    display: block;
+    width: 14px;
+    height: 14px;
+    border: 3px solid var(--color-verde);
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+    cursor: move;
+}

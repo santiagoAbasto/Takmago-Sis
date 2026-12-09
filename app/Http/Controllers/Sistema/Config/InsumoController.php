@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Http\Controllers\Sistema\Config;
+
+use App\Http\Controllers\Controller;
+use App\Models\Insumo;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class InsumoController extends Controller
+{
+    public function index(): Response
+    {
+        return Inertia::render('sistema/config/insumos', [
+            'insumos' => Insumo::query()->with('productos:id')->orderBy('id')->get()
+                ->map(fn (Insumo $i) => [...$i->only(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'activo']), 'productos' => $i->productos->pluck('id')]),
+            'categorias' => $this->sistema()->categoriasInsumo(),
+            'unidades' => $this->sistema()->unidadesInsumo(),
+            'productos' => $this->productos(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validar($request);
+        Insumo::create($data)->productos()->sync($data['productos'] ?? []);
+        $this->toast('Insumo creado.');
+
+        return back();
+    }
+
+    public function update(Request $request, Insumo $insumo): RedirectResponse
+    {
+        $data = $this->validar($request, $insumo);
+        $insumo->update($data);
+        if (array_key_exists('productos', $data)) {
+            $insumo->productos()->sync($data['productos']);
+        }
+        $this->toast('Insumo actualizado.');
+
+        return back();
+    }
+
+    public function destroy(Insumo $insumo): RedirectResponse
+    {
+        $this->borrarODarDeBaja($insumo, 'Insumo');
+
+        return back();
+    }
+
+    /** @return array<string, mixed> */
+    private function validar(Request $request, ?Insumo $insumo = null): array
+    {
+        return $request->validate([
+            'codigo' => ['required', 'string', 'max:10', $this->unico('insumos', 'codigo', $insumo?->id)],
+            'nombre' => ['required', 'string', 'max:100'],
+            'descripcion' => ['nullable', 'string', 'max:255'],
+            'categoria' => ['required', Rule::in($this->sistema()->categoriasInsumo())],
+            'unidad' => ['required', Rule::in($this->sistema()->unidadesInsumo())],
+            'stock_minimo' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            // Producto terminado en el que se usa (vacío: en todos).
+            'productos' => ['sometimes', 'array'],
+            'productos.*' => ['integer', $this->existe('productos')],
+            'activo' => ['boolean'],
+        ]);
+    }
+}

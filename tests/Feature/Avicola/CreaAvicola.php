@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Avicola;
 
+use App\Enums\Sistema;
 use App\Models\Cliente;
 use App\Models\Deposito;
 use App\Models\Producto;
@@ -9,6 +10,7 @@ use App\Models\Role;
 use App\Models\StockMovimiento;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\URL;
 
 trait CreaAvicola
 {
@@ -18,6 +20,12 @@ trait CreaAvicola
 
     protected Cliente $cliente;
 
+    /** Laravel lo llama al armar cada test: route('sistema.*') apunta a /avicola/... */
+    protected function setUpCreaAvicola(): void
+    {
+        URL::defaults(['sistema' => Sistema::Avicola->value]);
+    }
+
     protected function crearBase(): void
     {
         $this->deposito = Deposito::create(['nombre' => 'Cyclamen', 'tipo' => 'productivo', 'lat' => -34.65, 'lng' => -59.43]);
@@ -25,17 +33,24 @@ trait CreaAvicola
         $this->cliente = Cliente::create(['nombre' => 'Coto', 'localidad' => 'Hurlingham', 'lat' => -34.58, 'lng' => -58.63]);
     }
 
-    /** @param array<string, string> $permisos */
+    /**
+     * Usuario con un rol que tiene estos permisos en Avícola (planos: { seccion: nivel }); el resto, sin acceso.
+     *
+     * @param  array<string, string>  $permisos
+     */
     protected function usuario(array $permisos = [], bool $chofer = false): User
     {
-        $rol = Role::create(['nombre' => 'Rol '.uniqid(), 'permisos' => [...Role::todo('ninguno'), ...$permisos], 'es_chofer' => $chofer]);
+        $rol = Role::create(['nombre' => 'Rol '.uniqid(), 'permisos' => Role::plano(Sistema::Avicola, $permisos), 'es_chofer' => $chofer]);
 
         return User::factory()->create(['role_id' => $rol->id]);
     }
 
+    /** Puede todo en todos los sistemas. */
     protected function admin(): User
     {
-        return $this->usuario(Role::todo('editar'));
+        $rol = Role::create(['nombre' => 'Admin '.uniqid(), 'permisos' => Role::todo('editar')]);
+
+        return User::factory()->create(['role_id' => $rol->id]);
     }
 
     protected function producir(int $cajones, string $fecha): void

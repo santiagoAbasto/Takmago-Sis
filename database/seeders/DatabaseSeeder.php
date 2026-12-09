@@ -2,8 +2,10 @@
 
 namespace Database\Seeders;
 
+use App\Enums\Sistema;
 use App\Models\Cliente;
 use App\Models\Deposito;
+use App\Models\HojaRuta;
 use App\Models\Insumo;
 use App\Models\InsumoMovimiento;
 use App\Models\Pedido;
@@ -13,26 +15,63 @@ use App\Models\StockMovimiento;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-/** Datos de ejemplo tomados del Figma. Contraseña de todos los usuarios de ejemplo: "password". */
+/**
+ * Datos de ejemplo tomados del Figma (y de las planillas que usan hoy). Contraseña de todos los usuarios: "password".
+ * Usuarios y roles son de Takmago; cada sistema (Avícola, Recyclamen) tiene sus productos, depósitos, clientes y movimientos.
+ */
 class DatabaseSeeder extends Seeder
 {
+    /** @var list<array{string, string, string, string, string, string, float, float}> nombre, tipo, dirección, localidad, abre, cierra, lat, lng */
+    private const CLIENTES = [
+        ['Coto', 'Cadena de supermercados', 'Av. Vergara 2150', 'Hurlingham', '07:00', '21:00', -34.5886, -58.6392],
+        ['Rappi', 'Aplicación de delivery', 'Av. Victorica 1340', 'Moreno', '08:00', '23:00', -34.6466, -58.7896],
+        ['Abastecedor', 'Distribuidor mayorista', 'Av. del Valle 3420', 'Olavarría', '06:00', '14:00', -36.8927, -60.3225],
+        ['Av. Brandsen', 'Comercio en Av. Brandsen', 'Av. Brandsen 845', 'Tapalqué', '08:30', '18:00', -36.3570, -60.0240],
+        ['Ventas comercio', 'Venta directa en el local', 'Ruta 8 km 52', 'Pilar', '09:00', '19:00', -34.4587, -58.9142],
+    ];
+
+    private const CAMIONES = ['AE297BX', 'AC114KD', 'AF552LM'];
+
     public function run(): void
     {
         mt_srand(2026);
         $hoy = Carbon::today();
 
-        $ver = Role::todo('ver');
+        // Los permisos se escriben planos y valen igual en cada sistema que tenga esa sección.
+        $secciones = array_merge(...array_map(fn (Sistema $s) => $s->secciones(), Sistema::cases()));
+        $todo = fn (string $nivel) => array_fill_keys(array_keys($secciones), $nivel);
+        $en = function (array $plano, Sistema ...$sistemas) {
+            $permisos = Role::todo('ninguno');
+            foreach ($sistemas ?: Sistema::cases() as $sistema) {
+                $permisos = Role::plano($sistema, $plano, $permisos);
+            }
+
+            return $permisos;
+        };
+        $chofer = [...$todo('ninguno'), 'hoja_ruta' => 'editar'];
+
         $roles = collect([
-            'Administrador' => [Role::todo('editar'), false],
-            'Encargado' => [[...Role::todo('editar'), 'usuarios' => 'ver', 'roles' => 'ninguno'], false],
-            'Vendedor' => [[...Role::todo('ninguno'), 'dashboard' => 'ver', 'pedidos' => 'editar', 'hoja_ruta' => 'editar', 'stock' => 'ver', 'reporte' => 'ver', 'clientes' => 'editar', 'productos' => 'ver'], false],
-            'Operario' => [[...Role::todo('ninguno'), 'produccion' => 'editar', 'ingreso_insumos' => 'editar', 'stock' => 'ver'], false],
-            'Jefe de depósito' => [[...$ver, 'produccion' => 'editar', 'ingreso_insumos' => 'editar', 'stock' => 'editar', 'hoja_ruta' => 'editar', 'usuarios' => 'ninguno', 'roles' => 'ninguno'], false],
-            'Chofer' => [[...Role::todo('ninguno'), 'hoja_ruta' => 'editar'], true],
+            'Administrador' => [$en($todo('editar')), false],
+            'Encargado' => [$en([...$todo('editar'), 'usuarios' => 'ver', 'roles' => 'ninguno']), false],
+            'Vendedor' => [$en([...$todo('ninguno'), 'dashboard' => 'ver', 'pedidos' => 'editar', 'hoja_ruta' => 'editar', 'stock' => 'ver', 'reporte' => 'ver', 'clientes' => 'editar', 'productos' => 'ver']), false],
+            'Operario' => [$en([...$todo('ninguno'), 'produccion' => 'editar', 'ingreso_insumos' => 'editar', 'stock' => 'ver']), false],
+            'Jefe de depósito' => [$en([...$todo('ver'), 'produccion' => 'editar', 'ingreso_insumos' => 'editar', 'stock' => 'editar', 'hoja_ruta' => 'editar', 'usuarios' => 'ninguno', 'roles' => 'ninguno']), false],
+            // Cada chofer maneja para un sistema: así cada uno ve solo sus choferes al asignar pedidos.
+            'Chofer' => [$en($chofer, Sistema::Avicola), true],
+            'Chofer Recyclamen' => [$en($chofer, Sistema::Recyclamen), true],
         ])->map(fn ($r, $nombre) => Role::create(['nombre' => $nombre, 'permisos' => $r[0], 'es_chofer' => $r[1]]));
+
+        Sistema::Avicola->usar(fn () => $this->avicola($roles, $hoy));
+        Sistema::Recyclamen->usar(fn () => $this->recyclamen($roles, $hoy));
+    }
+
+    /** @param Collection<string, Role> $roles */
+    private function avicola(Collection $roles, Carbon $hoy): void
+    {
 
         $dep = collect([
             ['Cyclamen', 'productivo', 'Ruta 5 km 108', 'Mercedes', -34.6515, -59.4307],
@@ -73,13 +112,7 @@ class DatabaseSeeder extends Seeder
             ['DY', 'Doble yema', 'Doble yema', 'descarte', null, 12],
         ])->map(fn ($p, $i) => Producto::create(['codigo' => $p[0], 'nombre' => $p[1], 'descripcion' => $p[2], 'categoria' => $p[3], 'cajones_por_pallet' => $p[4], 'maples_por_cajon' => $p[5], 'orden' => $i + 1]));
 
-        $clientes = collect([
-            ['Coto', 'Cadena de supermercados', 'Av. Vergara 2150', 'Hurlingham', '07:00', '21:00', -34.5886, -58.6392],
-            ['Rappi', 'Aplicación de delivery', 'Av. Victorica 1340', 'Moreno', '08:00', '23:00', -34.6466, -58.7896],
-            ['Abastecedor', 'Distribuidor mayorista', 'Av. del Valle 3420', 'Olavarría', '06:00', '14:00', -36.8927, -60.3225],
-            ['Av. Brandsen', 'Comercio en Av. Brandsen', 'Av. Brandsen 845', 'Tapalqué', '08:30', '18:00', -36.3570, -60.0240],
-            ['Ventas comercio', 'Venta directa en el local', 'Ruta 8 km 52', 'Pilar', '09:00', '19:00', -34.4587, -58.9142],
-        ])->map(fn ($c) => Cliente::create(['nombre' => $c[0], 'tipo' => $c[1], 'direccion' => $c[2], 'localidad' => $c[3], 'provincia' => 'Buenos Aires', 'horario_desde' => $c[4], 'horario_hasta' => $c[5], 'lat' => $c[6], 'lng' => $c[7]]));
+        $clientes = $this->clientes();
 
         // Producción de los últimos 9 días en los depósitos productivos.
         foreach (range(9, 0) as $diasAtras) {
@@ -99,7 +132,7 @@ class DatabaseSeeder extends Seeder
         }
 
         // Pedidos de la última semana y de mañana.
-        $camiones = ['AE297BX', 'AC114KD', 'AF552LM'];
+        $camiones = self::CAMIONES;
         foreach (range(1, 24) as $n) {
             $diasAtras = mt_rand(-1, 6);
             $fecha = $hoy->copy()->subDays($diasAtras)->setTime(mt_rand(8, 17), mt_rand(0, 59));
@@ -153,5 +186,134 @@ class DatabaseSeeder extends Seeder
                 InsumoMovimiento::create(['insumo_id' => $insumo->id, 'deposito_id' => $dep['Cyclamen']->id, 'cantidad' => $i[5], 'tipo' => 'ingreso', 'user_id' => $admin->id, 'created_at' => $hoy->copy()->subDays(1)->setTime(9, 0)]);
             }
         }
+    }
+
+    /**
+     * Recyclamen: maples de cartón reciclado. Un solo depósito, que produce y despacha.
+     * 1 pallet = 28 paquetes · 1 paquete = 125 maples. El stock se cuenta en unidades (maples).
+     *
+     * @param  Collection<string, Role>  $roles
+     */
+    private function recyclamen(Collection $roles, Carbon $hoy): void
+    {
+        $deposito = Deposito::create(['nombre' => 'Depósito Recyclamen', 'tipo' => 'productivo', 'direccion' => 'Ruta 5 km 108', 'localidad' => 'Mercedes', 'lat' => -34.6515, 'lng' => -59.4307]);
+
+        // Los operarios, vendedores y el administrador de Avícola también trabajan en Recyclamen (roles con acceso a los dos).
+        $admin = User::where('email', 'martin@takmago.com.ar')->firstOrFail();
+        $vendedores = User::whereIn('email', ['lucia@takmago.com.ar', 'pablo@takmago.com.ar', 'andrea@takmago.com.ar'])->get();
+        $operarios = User::where('role_id', $roles['Operario']->id)->where('activo', true)->get();
+        $choferes = collect(['Darío Suárez', 'Marcos Ledesma', 'Fabián Ríos'])->map(fn ($n) => User::create([
+            'name' => $n, 'email' => strtolower(Str::before(Str::ascii($n), ' ')).'.recyclamen@takmago.com.ar', 'password' => 'password',
+            'email_verified_at' => now(), 'role_id' => $roles['Chofer Recyclamen']->id, 'ultimo_acceso_at' => now()->subMinutes(mt_rand(5, 600)),
+        ]));
+
+        $colores = ['violeta' => 'Violeta', 'verde' => 'Verde', 'rosa' => 'Rosa', 'natural' => 'Natural'];
+        $productos = collect();
+        foreach (['R17', 'R13'] as $medida) {
+            foreach ($colores as $color => $nombre) {
+                $productos->push(Producto::create([
+                    'codigo' => $medida.strtoupper(substr($color, 0, 2)), 'nombre' => "{$medida} {$nombre}", 'descripcion' => "Maple {$medida} · {$color}",
+                    'categoria' => $color, 'medida' => $medida, 'cajones_por_pallet' => 28, 'maples_por_cajon' => 125, 'orden' => $productos->count() + 1,
+                ]));
+            }
+        }
+        // Lo que más sale: natural y verde en R17 (así se ve en el Figma).
+        $peso = fn (Producto $p) => match ($p->codigo) {
+            'R17NA' => 9, 'R17VE' => 7, 'R13NA' => 6, 'R17VI' => 5, 'R17RO' => 4, 'R13VE' => 4, 'R13VI' => 3, default => 2,
+        };
+        $alAzar = fn () => $productos->flatMap(fn (Producto $p) => array_fill(0, $peso($p), $p))->random();
+
+        $clientes = $this->clientes();
+
+        // Producción de los últimos 9 días, en los tres turnos: paquetes enteros y algún resto suelto.
+        foreach (range(9, 0) as $diasAtras) {
+            $dia = $hoy->copy()->subDays($diasAtras);
+            foreach (['manana' => [6, 13], 'tarde' => [14, 21], 'noche' => [22, 23]] as $turno => [$desde, $hasta]) {
+                foreach (range(1, mt_rand(2, 4)) as $_) {
+                    $producto = $alAzar();
+                    StockMovimiento::create([
+                        'producto_id' => $producto->id, 'deposito_id' => $deposito->id, 'fecha_produccion' => $dia,
+                        'cajones' => $producto->cantidad(0, mt_rand(6, 16), mt_rand(0, 3) ? 0 : mt_rand(10, 120)),
+                        'tipo' => 'produccion', 'turno' => $turno, 'user_id' => $operarios->random()->id,
+                        'created_at' => $dia->copy()->setTime(mt_rand($desde, $hasta), mt_rand(0, 59)),
+                    ]);
+                }
+            }
+        }
+
+        $manana = [];
+        foreach (range(1, 30) as $n) {
+            $diasAtras = mt_rand(-1, 6);
+            $fecha = $hoy->copy()->subDays($diasAtras)->setTime(mt_rand(8, 17), mt_rand(0, 59));
+            $entrega = $fecha->copy()->addDay()->startOfDay();
+            $estado = match (true) {
+                $entrega->isFuture() && $n % 4 === 0 => 'pendiente',
+                $entrega->isFuture() && $n % 4 === 1 => 'en_preparacion',
+                $entrega->isFuture() => 'para_despachar',
+                $n % 11 === 0 => 'cancelado',
+                default => 'entregado',
+            };
+            $pedido = Pedido::create([
+                'fecha' => $fecha, 'fecha_entrega' => $entrega, 'cliente_id' => $clientes->random()->id,
+                'vendedor_id' => $vendedores->random()->id, 'chofer_id' => $estado === 'pendiente' ? null : $choferes->random()->id,
+                'camion' => self::CAMIONES[array_rand(self::CAMIONES)], 'estado' => $estado, 'created_by' => $admin->id, 'created_at' => $fecha,
+            ]);
+            $pedido->items()->createMany(collect(range(1, mt_rand(1, 3)))->map($alAzar)->unique('id')->map(fn (Producto $p) => [
+                'producto_id' => $p->id, 'deposito_id' => $deposito->id,
+                'cajones' => $p->cantidad(0, mt_rand(1, 14), mt_rand(0, 2) ? 0 : mt_rand(10, 60)),
+            ])->values()->all());
+            try {
+                $pedido->syncStock($admin->id);
+            } catch (ValidationException) {
+                $pedido->update(['estado' => 'cancelado']);
+            }
+
+            if ($pedido->estado === 'para_despachar' && $entrega->isTomorrow()) {
+                $manana[] = $pedido;
+            }
+        }
+
+        // Una hoja de ruta armada para mañana (el recorrido por calles se calcula al abrirla).
+        $paraHoja = collect($manana)->unique('cliente_id')->take(3);
+        if ($paraHoja->isNotEmpty()) {
+            $hoja = HojaRuta::create(['fecha' => $hoy->copy()->addDay(), 'deposito_id' => $deposito->id, 'chofer_id' => $choferes->first()->id, 'camion' => 'AE297BX', 'created_by' => $admin->id]);
+            $paraHoja->values()->each(fn (Pedido $p, $i) => $p->update(['hoja_ruta_id' => $hoja->id, 'orden_ruta' => $i + 1, 'chofer_id' => $hoja->chofer_id, 'camion' => $hoja->camion]));
+        }
+
+        // Insumos de la planilla "Materia prima": cantidad cargada y debajo de cuánto avisar.
+        $porMedida = fn (string $medida) => $productos->where('medida', $medida)->pluck('id')->all();
+        $porColor = fn (string $color) => $productos->where('categoria', $color)->pluck('id')->all();
+        $insumos = [
+            ['VIO', 'Violeta', 'Tinta violeta', 'Tintas', 'litros', 3600, 500, $porColor('violeta')],
+            ['VER', 'Verde', 'Tinta verde', 'Tintas', 'litros', 2000, 500, $porColor('verde')],
+            ['ROJ', 'Rojo', 'Tinta roja', 'Tintas', 'litros', 500, 300, $porColor('rosa')],
+            ['AKD', 'AKD', 'Encolante AKD', 'Químicos', 'litros', 250, 100, []],
+            ['ACE', 'Aceite', 'Aceite para la máquina', 'Químicos', 'litros', 100, 40, []],
+            ['GRA', 'Grasa', 'Grasa de mantenimiento', 'Químicos', 'tachos', 1.5, 3, []],
+            ['PAL', 'Pallets', 'Pallets de madera', 'Pallets y bolsas', 'pallets', 50, 10, []],
+            ['B17G', 'Bolsas R17 grandes', 'Bolsas para paquetes R17 · grandes', 'Pallets y bolsas', 'pallets', 3.5, 1, $porMedida('R17')],
+            ['B17C', 'Bolsas R17 chicas', 'Bolsas para paquetes R17 · chicas', 'Pallets y bolsas', 'pallets', 0.25, 1, $porMedida('R17')],
+            ['B13G', 'Bolsas R13 grandes', 'Bolsas para paquetes R13 · grandes', 'Pallets y bolsas', 'pallets', 6, 1, $porMedida('R13')],
+            ['B13C', 'Bolsas R13 chicas', 'Bolsas para paquetes R13 · chicas', 'Pallets y bolsas', 'pallets', 0.25, 1, $porMedida('R13')],
+            ['CIN', 'Cinta', 'Cinta de embalar', 'Embalaje', 'cajas', 1, 2, []],
+            // Todavía sin datos en la planilla.
+            ['CAR', 'Cartón', 'Cartón para reciclar', 'Materia prima', 'kilos', null, null, []],
+        ];
+        foreach ($insumos as [$codigo, $nombre, $descripcion, $categoria, $unidad, $cantidad, $minimo, $asociados]) {
+            $insumo = Insumo::create(['codigo' => $codigo, 'nombre' => $nombre, 'descripcion' => $descripcion, 'categoria' => $categoria, 'unidad' => $unidad, 'stock_minimo' => $minimo]);
+            $insumo->productos()->sync($asociados);
+            if ($cantidad !== null) {
+                InsumoMovimiento::create(['insumo_id' => $insumo->id, 'deposito_id' => $deposito->id, 'cantidad' => $cantidad, 'tipo' => 'ingreso', 'user_id' => $admin->id, 'created_at' => $hoy->copy()->subDays(mt_rand(1, 6))->setTime(9, 0)]);
+            }
+        }
+    }
+
+    /** @return Collection<int, Cliente> */
+    private function clientes(): Collection
+    {
+        return collect(self::CLIENTES)->map(fn ($c) => Cliente::create([
+            'nombre' => $c[0], 'tipo' => $c[1], 'direccion' => $c[2], 'localidad' => $c[3], 'provincia' => 'Buenos Aires',
+            'horario_desde' => $c[4], 'horario_hasta' => $c[5], 'lat' => $c[6], 'lng' => $c[7],
+        ]));
     }
 }

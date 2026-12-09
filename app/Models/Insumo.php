@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\DelSistema;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -13,18 +15,27 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $descripcion
  * @property string $categoria
  * @property string $unidad
+ * @property float|null $stock_minimo
  * @property bool $activo
  */
-#[Fillable(['codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'activo'])]
+#[Fillable(['codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'activo'])]
 class Insumo extends Model
 {
-    public const CATEGORIAS = ['Maples', 'Cajas y estuches', 'Embalaje', 'Tintas y etiquetas', 'Marbetes'];
-
-    public const UNIDADES = ['pallets', 'unidades', 'paquetes', 'cajas'];
+    use DelSistema;
 
     protected function casts(): array
     {
-        return ['activo' => 'boolean'];
+        return ['activo' => 'boolean', 'stock_minimo' => 'float'];
+    }
+
+    /**
+     * Producto terminado en el que se usa. Ninguno: se usa en todos.
+     *
+     * @return BelongsToMany<Producto, $this>
+     */
+    public function productos(): BelongsToMany
+    {
+        return $this->belongsToMany(Producto::class);
     }
 
     /** @return HasMany<InsumoMovimiento, $this> */

@@ -1,8 +1,12 @@
 import { Head } from '@inertiajs/react';
-import { Icono } from '@/components/takmago/icono';
+import {
+    Aviso,
+    Barras,
+    Leyenda,
+    TarjetaCifra,
+} from '@/components/takmago/dashboard';
 import type { NombreIcono } from '@/components/takmago/icono';
 import {
-    Chip,
     Encabezado,
     FechaFiltro,
     Pie,
@@ -17,7 +21,7 @@ import {
     opcionesDeposito,
     useFiltros,
 } from '@/components/takmago/ui';
-import type { Cantidad, Deposito, Producto } from '@/lib/avicola';
+import type { Cantidad, Deposito, Producto } from '@/lib/takmago';
 import {
     desglose,
     fechaCorta,
@@ -28,9 +32,8 @@ import {
     porcentaje,
     resumen,
     sumarDias,
-} from '@/lib/avicola';
-import { cn } from '@/lib/utils';
-import avicola from '@/routes/avicola';
+} from '@/lib/takmago';
+import avicola from '@/routes/sistema';
 
 type Filtros = {
     deposito: number | null;
@@ -89,95 +92,13 @@ function Resumen({
     const r = resumen(items, productos);
 
     return (
-        <Tarjeta className="flex h-[129px] flex-col gap-2 px-6 py-5">
-            <p className="flex h-[18px] items-center gap-2 text-[13px] leading-[17px] font-medium text-tinta-2">
-                <Icono nombre={icono} size={18} className="text-tinta-2" />
-                {titulo}
-            </p>
-            <p className="flex items-baseline gap-1.5">
-                <span className="text-[28px] leading-9 font-bold text-tinta">
-                    {fmt(r.pallets)}
-                </span>
-                <span className="text-[15px] leading-5 font-medium text-grafito">
-                    {r.pallets === 1 ? 'pallet' : 'pallets'}
-                </span>
-            </p>
-            <p className="text-[13px] leading-[17px] text-tinta-2">
-                + {plural(r.cajones, 'cajón', 'cajones')} ·{' '}
-                {plural(r.total, 'cajón', 'cajones')} en total
-            </p>
-        </Tarjeta>
-    );
-}
-
-function Leyenda({ color, texto }: { color: string; texto: string }) {
-    return (
-        <span className="flex items-center gap-1.5 text-[12px] leading-4 font-medium">
-            <span className={cn('size-2.5 rounded-[3px]', color)} />
-            {texto}
-        </span>
-    );
-}
-
-function Barras({
-    items,
-    productos,
-}: {
-    items: Vendido[];
-    productos: Map<number, Producto>;
-}) {
-    const max = Math.max(1, ...items.map((i) => Number(i.cajones)));
-
-    if (!items.length) {
-        return (
-            <p className="py-16 text-center text-[13px] text-tinta-2">
-                No hay pedidos en este período.
-            </p>
-        );
-    }
-
-    return (
-        <div>
-            <div className="flex h-40 items-end border-b border-linea">
-                {items.map((i) => (
-                    <div
-                        key={i.producto_id}
-                        className="flex flex-1 flex-col items-center justify-end gap-1.5"
-                    >
-                        <span className="text-[12px] leading-4 font-semibold text-tinta">
-                            {fmt(Number(i.cajones))}
-                        </span>
-                        <span
-                            className="w-8 rounded-t-md bg-verde"
-                            style={{
-                                height: `${Math.max(4, (Number(i.cajones) / max) * 130)}px`,
-                            }}
-                            title={`${productos.get(i.producto_id)?.nombre}: ${fmt(Number(i.cajones))} cajones`}
-                        />
-                    </div>
-                ))}
-            </div>
-            <div className="flex pt-3">
-                {items.map((i) => {
-                    const p = productos.get(i.producto_id);
-
-                    return (
-                        <div
-                            key={i.producto_id}
-                            className="flex flex-1 justify-center"
-                        >
-                            {p && (
-                                <Chip
-                                    codigo={p.codigo}
-                                    categoria={p.categoria}
-                                    className="h-7 min-w-10 text-[12px] leading-4"
-                                />
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
-        </div>
+        <TarjetaCifra
+            icono={icono}
+            titulo={titulo}
+            valor={r.pallets}
+            unidad={r.pallets === 1 ? 'pallet' : 'pallets'}
+            detalle={`+ ${plural(r.cajones, 'cajón', 'cajones')} · ${plural(r.total, 'cajón', 'cajones')} en total`}
+        />
     );
 }
 
@@ -223,7 +144,7 @@ export default function Dashboard(props: Props) {
                             valor={String(filtros.deposito ?? '')}
                             opciones={opcionesDeposito(props.depositos)}
                             onChange={(v) => filtrar({ deposito: v })}
-                            className="w-[260px]"
+                            className="sm:w-[260px]"
                         />
                     </>
                 }
@@ -232,7 +153,7 @@ export default function Dashboard(props: Props) {
             <h2 className="mt-6 text-[18px] leading-6 font-semibold text-tinta">
                 Producción de huevos
             </h2>
-            <div className="mt-6 grid grid-cols-4 gap-6">
+            <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
                 <Resumen
                     icono="pallet"
                     titulo="Turno mañana · hoy"
@@ -279,52 +200,20 @@ export default function Dashboard(props: Props) {
                     }
                 />
                 {props.porVencer.length ? (
-                    <div className="mt-4 grid grid-cols-3 gap-4">
+                    <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {props.porVencer.map((v) => {
                             const p = porId.get(Number(v.producto_id));
                             const rojo = v.dias > DIAS_ROJO;
 
                             return (
-                                <div
+                                <Aviso
                                     key={v.producto_id}
-                                    className={cn(
-                                        'flex items-center gap-3 rounded-[10px] border-l-4 py-2.5 pr-4 pl-3',
-                                        rojo
-                                            ? 'border-red-700 bg-red-100'
-                                            : 'border-amber-700 bg-amber-100',
-                                    )}
-                                >
-                                    <span
-                                        className={cn(
-                                            'inline-flex h-8 min-w-10 items-center justify-center rounded-md bg-white px-1 text-[12px] leading-[normal] font-bold',
-                                            rojo
-                                                ? 'text-red-700'
-                                                : 'text-amber-700',
-                                        )}
-                                    >
-                                        {p?.codigo}
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-[14px] leading-[normal] font-semibold text-tinta">
-                                            {p?.nombre}
-                                        </span>
-                                        <span
-                                            className={cn(
-                                                'mt-0.5 block text-[12px] leading-[normal]',
-                                                rojo
-                                                    ? 'text-red-700'
-                                                    : 'text-amber-700',
-                                            )}
-                                        >
-                                            Desde {fechaCorta(v.desde)} ·{' '}
-                                            {plural(v.dias, 'día', 'días')} en
-                                            stock
-                                        </span>
-                                    </span>
-                                    <span className="text-[14px] leading-[normal] font-semibold whitespace-nowrap text-tinta">
-                                        {unidades(Number(v.cajones), p)}
-                                    </span>
-                                </div>
+                                    rojo={rojo}
+                                    sigla={p?.codigo}
+                                    nombre={p?.nombre}
+                                    detalle={`Desde ${fechaCorta(v.desde)} · ${plural(v.dias, 'día', 'días')} en stock`}
+                                    cantidad={unidades(Number(v.cajones), p)}
+                                />
                             );
                         })}
                     </div>
@@ -373,7 +262,7 @@ export default function Dashboard(props: Props) {
                                 valor={String(filtros.dep_pedidos ?? '')}
                                 opciones={opcionesDeposito(props.depositos)}
                                 onChange={(v) => filtrar({ dep_pedidos: v })}
-                                className="w-[300px]"
+                                className="sm:w-[300px]"
                             />
                         </>
                     }
@@ -462,13 +351,20 @@ export default function Dashboard(props: Props) {
                                     'Todas',
                                 )}
                                 onChange={(v) => filtrar({ dep_ventas: v })}
-                                className="w-[300px]"
+                                className="sm:w-[300px]"
                             />
                         </>
                     }
                 />
                 <div className="mt-3">
-                    <Barras items={vendidos.items} productos={porId} />
+                    <Barras
+                        items={vendidos.items.map((i) => ({
+                            producto_id: Number(i.producto_id),
+                            valor: Number(i.cajones),
+                        }))}
+                        productos={porId}
+                        unidad="cajones"
+                    />
                 </div>
                 {top && (
                     <p className="mt-3 text-[13px] leading-[17px] text-tinta-2">

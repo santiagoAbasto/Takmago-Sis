@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\DelSistema;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +27,8 @@ use Illuminate\Support\Carbon;
 #[Fillable(['producto_id', 'deposito_id', 'fecha_produccion', 'cajones', 'tipo', 'turno', 'user_id', 'pedido_id', 'created_at'])]
 class StockMovimiento extends Model
 {
+    use DelSistema;
+
     protected function casts(): array
     {
         return ['fecha_produccion' => 'date:Y-m-d', 'cajones' => 'integer'];

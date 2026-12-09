@@ -21,14 +21,14 @@ class PermisosTest extends TestCase
     {
         $operario = $this->usuario(['produccion' => 'editar']);
 
-        $this->actingAs($operario)->get(route('avicola.pedidos.index'))->assertForbidden();
+        $this->actingAs($operario)->get(route('sistema.pedidos.index'))->assertForbidden();
     }
 
     public function test_solo_ver_no_permite_escribir(): void
     {
         $vendedor = $this->usuario(['stock' => 'ver']);
 
-        $this->actingAs($vendedor)->put(route('avicola.stock.ajustar'), [
+        $this->actingAs($vendedor)->put(route('sistema.stock.ajustar'), [
             'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'cajones' => 1,
         ])->assertForbidden();
     }
@@ -48,6 +48,6 @@ class PermisosTest extends TestCase
         $otro = $this->usuario(['hoja_ruta' => 'editar'], chofer: true);
         $pedido = Pedido::create([...collect($this->datosPedido('para_despachar', 10, $otro->id))->except('items')->all(), 'chofer_id' => $otro->id, 'created_by' => $otro->id]);
 
-        $this->actingAs($chofer)->patch(route('avicola.hoja-ruta.estado', $pedido), ['estado' => 'entregado'])->assertForbidden();
+        $this->actingAs($chofer)->patch(route('sistema.hoja-ruta.estado', $pedido), ['estado' => 'entregado'])->assertForbidden();
     }
 }

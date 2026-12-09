@@ -2,7 +2,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { Icono } from '@/components/takmago/icono';
 import type { NombreIcono } from '@/components/takmago/icono';
 import { cn } from '@/lib/utils';
-import avicola from '@/routes/avicola';
+import { dashboard } from '@/routes/sistema';
 
 type Sistema = {
     titulo: string;
@@ -10,7 +10,8 @@ type Sistema = {
     icono: NombreIcono;
     color: string;
     fondo: string;
-    href?: string;
+    /** Slug del sistema: si el usuario tiene acceso, la tarjeta lleva a su dashboard. */
+    slug?: string;
 };
 
 const SISTEMAS: Sistema[] = [
@@ -20,7 +21,7 @@ const SISTEMAS: Sistema[] = [
         icono: 'productos',
         color: 'text-verde',
         fondo: 'bg-verde-50',
-        href: avicola.dashboard.url(),
+        slug: 'avicola',
     },
     {
         titulo: 'Recyclamen',
@@ -28,6 +29,7 @@ const SISTEMAS: Sistema[] = [
         icono: 'recargar',
         color: 'text-blue-700',
         fondo: 'bg-blue-100',
+        slug: 'recyclamen',
     },
     {
         titulo: 'Análisis de ventas',
@@ -38,7 +40,7 @@ const SISTEMAS: Sistema[] = [
     },
 ];
 
-function Tarjeta({ s }: { s: Sistema }) {
+function Tarjeta({ s, href }: { s: Sistema; href?: string }) {
     const cuerpo = (
         <>
             <span
@@ -59,13 +61,15 @@ function Tarjeta({ s }: { s: Sistema }) {
             <span
                 className={cn(
                     'mt-6 inline-flex items-center gap-1.5 text-[15px] leading-[normal] font-semibold',
-                    s.href ? s.color : 'text-tinta-3',
+                    href ? s.color : 'text-tinta-3',
                 )}
             >
-                {s.href ? (
+                {href ? (
                     <>
                         Ingresar <Icono nombre="flecha-derecha" size={18} />
                     </>
+                ) : s.slug ? (
+                    'Sin acceso'
                 ) : (
                     'Próximamente'
                 )}
@@ -73,11 +77,11 @@ function Tarjeta({ s }: { s: Sistema }) {
         </>
     );
     const clases =
-        'block w-[380px] rounded-[20px] border border-linea bg-white p-[30px] text-left shadow-[0_10px_28px_-6px_rgba(16,24,40,0.06)]';
+        'block w-full max-w-[380px] rounded-[20px] border border-linea bg-white p-[30px] text-left shadow-[0_10px_28px_-6px_rgba(16,24,40,0.06)]';
 
-    return s.href ? (
+    return href ? (
         <Link
-            href={s.href}
+            href={href}
             className={cn(
                 clases,
                 'transition-shadow hover:shadow-[0_12px_32px_-8px_rgba(16,24,40,0.14)]',
@@ -101,16 +105,24 @@ export default function Sistemas() {
             <Head title="Elegí un sistema" />
             {/* El bloque queda centrado en el alto que deja la barra (el -mb compensa el pb-16 del layout). */}
             <div className="-mb-16 flex min-h-[calc(100vh-76px)] flex-col items-center justify-center">
-                <h1 className="text-center text-[40px] leading-[normal] font-bold text-tinta">
+                <h1 className="text-center text-[28px] leading-[normal] font-bold text-tinta sm:text-[40px]">
                     Elegí un sistema para ingresar
                 </h1>
                 <p className="mt-3.5 w-[640px] max-w-full text-center text-[18px] leading-[normal] text-tinta-2">
                     Bienvenido de nuevo, {nombre}. Seleccioná con qué sistema
                     querés trabajar hoy.
                 </p>
-                <div className="mt-[52px] flex gap-7">
+                <div className="mt-10 flex w-full flex-col items-center gap-7 py-6 sm:mt-[52px] lg:flex-row lg:justify-center lg:py-0">
                     {SISTEMAS.map((s) => (
-                        <Tarjeta key={s.titulo} s={s} />
+                        <Tarjeta
+                            key={s.titulo}
+                            s={s}
+                            href={
+                                s.slug && auth.user.sistemas.includes(s.slug)
+                                    ? dashboard.url({ sistema: s.slug })
+                                    : undefined
+                            }
+                        />
                     ))}
                 </div>
             </div>

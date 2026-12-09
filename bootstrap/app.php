@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureActivo;
 use App\Http\Middleware\EnsurePermiso;
+use App\Http\Middleware\EnsureSistema;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
@@ -19,7 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['sidebar_state']);
 
-        $middleware->alias(['permiso' => EnsurePermiso::class]);
+        $middleware->alias(['permiso' => EnsurePermiso::class, 'sistema' => EnsureSistema::class]);
 
         $middleware->web(append: [
             EnsureActivo::class,

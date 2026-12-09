@@ -16,11 +16,17 @@ import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useFlashToast } from '@/hooks/use-flash-toast';
 import { cn } from '@/lib/utils';
 import { logout, sistemas } from '@/routes';
-import avicola from '@/routes/avicola';
+import { useSistema } from '@/lib/sistema';
+import type { Sistema } from '@/lib/sistema';
+import rutas from '@/routes/sistema';
 import { edit as perfil } from '@/routes/profile';
 import type { SeccionPermiso } from '@/types';
 
-/** Ancho del diseño: 1366 con 71 px a cada lado; en pantallas más anchas queda centrado. */
+/**
+ * Márgenes del diseño: el Figma de Avícola mide 1366 con 71 px a cada lado y el de Recyclamen 1600 con 100 px.
+ * Desde 1536 px se usan 100 px y el contenido llega hasta 1400; más ancho queda centrado.
+ * En tablet y celular el margen se achica para no perder espacio.
+ */
 export function Contenedor({
     className,
     children,
@@ -30,7 +36,10 @@ export function Contenedor({
 }) {
     return (
         <div
-            className={cn('mx-auto w-full max-w-[1366px] px-[71px]', className)}
+            className={cn(
+                'mx-auto w-full max-w-[1600px] px-4 sm:px-8 xl:px-[71px] 2xl:px-[100px]',
+                className,
+            )}
         >
             {children}
         </div>
@@ -124,12 +133,12 @@ function Marco({
             {/* En el Figma el borde inferior va por dentro de la barra: el alto total es 100 (o 76). */}
             <header className="border-b border-linea bg-white">
                 {sistemas ? (
-                    <div className="flex h-[75px] items-center justify-between px-12">
+                    <div className="flex h-[75px] items-center justify-between px-4 sm:px-12">
                         {barra}
                         <MenuUsuario simple />
                     </div>
                 ) : (
-                    <Contenedor className="flex h-[99px] items-center justify-between">
+                    <Contenedor className="flex h-[72px] items-center justify-between sm:h-[99px]">
                         {barra}
                         <MenuUsuario />
                     </Contenedor>
@@ -176,92 +185,96 @@ type ItemMenu = {
     activo?: string;
 };
 
-const PRINCIPAL: ItemMenu[] = [
-    {
-        label: 'Dashboard',
-        icono: 'dashboard',
-        href: avicola.dashboard.url(),
-        seccion: 'dashboard',
-    },
-    {
-        label: 'Pedidos',
-        icono: 'pedidos',
-        href: avicola.pedidos.index.url(),
-        seccion: 'pedidos',
-    },
-    {
-        label: 'Hoja de ruta',
-        icono: 'ruta',
-        href: avicola.hojaRuta.index.url(),
-        seccion: 'hoja_ruta',
-    },
-    {
-        label: 'Producto terminado',
-        icono: 'pallet',
-        href: avicola.produccion.create.url(),
-        seccion: 'produccion',
-        activo: '/avicola/produccion',
-    },
-    {
-        label: 'Ingreso insumos',
-        icono: 'pallet',
-        href: avicola.ingresoInsumos.create.url(),
-        seccion: 'ingreso_insumos',
-        activo: '/avicola/ingreso-insumos',
-    },
-    {
-        label: 'Stock',
-        icono: 'stock',
-        href: avicola.stock.index.url(),
-        seccion: 'stock',
-        activo: '/avicola/stock',
-    },
-    {
-        label: 'Reporte',
-        icono: 'reporte',
-        href: avicola.reporte.index.url(),
-        seccion: 'reporte',
-    },
-];
-
-const CONFIGURACION: ItemMenu[] = [
-    {
-        label: 'Usuarios',
-        icono: 'usuarios',
-        href: avicola.config.usuarios.index.url(),
-        seccion: 'usuarios',
-    },
-    {
-        label: 'Roles',
-        icono: 'roles',
-        href: avicola.config.roles.index.url(),
-        seccion: 'roles',
-    },
-    {
-        label: 'Productos',
-        icono: 'productos',
-        href: avicola.config.productos.index.url(),
-        seccion: 'productos',
-    },
-    {
-        label: 'Clientes',
-        icono: 'clientes',
-        href: avicola.config.clientes.index.url(),
-        seccion: 'clientes',
-    },
-    {
-        label: 'Depósitos',
-        icono: 'deposito',
-        href: avicola.config.depositos.index.url(),
-        seccion: 'depositos',
-    },
-    {
-        label: 'Insumos',
-        icono: 'pallet',
-        href: avicola.config.insumos.index.url(),
-        seccion: 'insumos',
-    },
-];
+/** Las URLs se arman al dibujar: el {sistema} lo completa la URL actual (ver app.tsx). */
+function menu(): { principal: ItemMenu[]; configuracion: ItemMenu[] } {
+    return {
+        principal: [
+            {
+                label: 'Dashboard',
+                icono: 'dashboard',
+                href: rutas.dashboard.url(),
+                seccion: 'dashboard',
+            },
+            {
+                label: 'Pedidos',
+                icono: 'pedidos',
+                href: rutas.pedidos.index.url(),
+                seccion: 'pedidos',
+            },
+            {
+                label: 'Hoja de ruta',
+                icono: 'ruta',
+                href: rutas.hojaRuta.index.url(),
+                seccion: 'hoja_ruta',
+            },
+            {
+                label: 'Producto terminado',
+                icono: 'pallet',
+                href: rutas.produccion.create.url(),
+                seccion: 'produccion',
+                activo: rutas.produccion.create.url(),
+            },
+            {
+                label: 'Ingreso insumos',
+                icono: 'pallet',
+                href: rutas.ingresoInsumos.create.url(),
+                seccion: 'ingreso_insumos',
+                activo: rutas.ingresoInsumos.create.url(),
+            },
+            {
+                label: 'Stock',
+                icono: 'stock',
+                href: rutas.stock.index.url(),
+                seccion: 'stock',
+                activo: rutas.stock.index.url(),
+            },
+            {
+                label: 'Reporte',
+                icono: 'reporte',
+                href: rutas.reporte.index.url(),
+                seccion: 'reporte',
+            },
+        ],
+        configuracion: [
+            {
+                label: 'Usuarios',
+                icono: 'usuarios',
+                href: rutas.config.usuarios.index.url(),
+                seccion: 'usuarios',
+            },
+            {
+                label: 'Roles',
+                icono: 'roles',
+                href: rutas.config.roles.index.url(),
+                seccion: 'roles',
+            },
+            {
+                label: 'Productos',
+                icono: 'productos',
+                href: rutas.config.productos.index.url(),
+                seccion: 'productos',
+            },
+            {
+                label: 'Clientes',
+                icono: 'clientes',
+                href: rutas.config.clientes.index.url(),
+                seccion: 'clientes',
+            },
+            {
+                label: 'Depósitos',
+                icono: 'deposito',
+                href: rutas.config.depositos.index.url(),
+                seccion: 'depositos',
+            },
+            {
+                label: 'Insumos',
+                icono: 'pallet',
+                href: rutas.config.insumos.index.url(),
+                seccion: 'insumos',
+            },
+        ],
+    };
+}
 
 function ItemLateral({ item, sub }: { item: ItemMenu; sub?: boolean }) {
     const { isCurrentOrParentUrl } = useCurrentUrl();
@@ -296,19 +309,22 @@ function TituloGrupo({ children }: { children: ReactNode }) {
     );
 }
 
-function MenuLateral({ titulo }: { titulo: string }) {
+function MenuLateral({ sistema }: { sistema: Sistema }) {
     const { auth } = usePage().props;
-    const puede = (i: ItemMenu) => auth.user.permisos[i.seccion] !== 'ninguno';
-    const principal = PRINCIPAL.filter(puede);
-    const config = CONFIGURACION.filter(puede);
+    // Una sección que el sistema no tiene (Depósitos en Recyclamen) no viene en los permisos.
+    const puede = (i: ItemMenu) =>
+        (auth.user.permisos[i.seccion] ?? 'ninguno') !== 'ninguno';
+    const { principal: todos, configuracion } = menu();
+    const principal = todos.filter(puede);
+    const config = configuracion.filter(puede);
     const { isCurrentOrParentUrl } = useCurrentUrl();
     const [abierto, setAbierto] = useState(true);
 
     return (
         <div className="flex h-full flex-col px-4 pt-6 pb-4">
-            <p className="pb-6 pl-2 text-[26px] leading-[normal] font-bold text-verde">
-                {titulo}
-            </p>
+            <div className="pb-6 pl-2">
+                <LogoSistema sistema={sistema} />
+            </div>
             <div className="border-t border-linea" />
             <nav className="flex-1 overflow-y-auto">
                 {principal.length > 0 && (
@@ -330,7 +346,7 @@ function MenuLateral({ titulo }: { titulo: string }) {
                             aria-expanded={abierto}
                             className={cn(
                                 'flex h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 text-[14px] leading-5 font-semibold hover:bg-gris-menu',
-                                isCurrentOrParentUrl(avicola.config.index.url())
+                                isCurrentOrParentUrl(rutas.config.index.url())
                                     ? 'text-verde'
                                     : 'text-tinta',
                             )}
@@ -386,17 +402,37 @@ function MenuLateral({ titulo }: { titulo: string }) {
     );
 }
 
-export function AvicolaLayout({ children }: { children: ReactNode }) {
-    const [menu, setMenu] = useState(false);
+/** Avícola se presenta con su nombre; Recyclamen con su logo (imagen del Figma, 69 × 72). */
+function LogoSistema({ sistema }: { sistema: Sistema }) {
+    if (sistema.slug === 'recyclamen') {
+        return (
+            <img
+                src="/recyclamen-logo.png"
+                alt="Recyclamen"
+                className="h-[56px] w-[54px] object-contain sm:h-[72px] sm:w-[69px]"
+            />
+        );
+    }
+
+    return (
+        <span className="block text-[24px] leading-[29px] font-bold text-verde">
+            {sistema.nombre}
+        </span>
+    );
+}
+
+export function SistemaLayout({ children }: { children: ReactNode }) {
+    const [abierto, setAbierto] = useState(false);
+    const sistema = useSistema();
 
     // El layout persiste entre páginas: el menú se cierra al navegar.
-    useEffect(() => router.on('start', () => setMenu(false)), []);
+    useEffect(() => router.on('start', () => setAbierto(false)), []);
 
     return (
         <Marco
             barra={
                 <div className="flex items-center gap-4">
-                    <Dialog.Root open={menu} onOpenChange={setMenu}>
+                    <Dialog.Root open={abierto} onOpenChange={setAbierto}>
                         <Dialog.Trigger
                             aria-label="Abrir menú"
                             className="inline-flex size-10 cursor-pointer items-center justify-center rounded-lg text-tinta hover:bg-gris-menu"
@@ -407,21 +443,18 @@ export function AvicolaLayout({ children }: { children: ReactNode }) {
                             <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
                             <Dialog.Content className="fixed inset-y-0 left-0 z-50 w-[400px] max-w-[90vw] border-r border-linea bg-white shadow-xl outline-none data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:animate-in data-[state=open]:slide-in-from-left">
                                 <Dialog.Title className="sr-only">
-                                    Menú del sistema avícola
+                                    Menú de {sistema.nombre}
                                 </Dialog.Title>
                                 <Dialog.Description className="sr-only">
                                     Secciones a las que tenés acceso
                                 </Dialog.Description>
-                                <MenuLateral titulo="Avícola" />
+                                <MenuLateral sistema={sistema} />
                             </Dialog.Content>
                         </Dialog.Portal>
                     </Dialog.Root>
                     <span className="h-7 border-l border-linea" />
-                    <Link
-                        href={avicola.dashboard()}
-                        className="text-[24px] leading-[29px] font-bold text-verde"
-                    >
-                        Avícola
+                    <Link href={rutas.dashboard()} aria-label={sistema.nombre}>
+                        <LogoSistema sistema={sistema} />
                     </Link>
                 </div>
             }

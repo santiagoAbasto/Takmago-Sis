@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\Sistema;
+use App\Models\Concerns\DelSistema;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
@@ -10,16 +12,30 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $codigo
  * @property string $nombre
  * @property string|null $descripcion
- * @property string $categoria
- * @property int|null $cajones_por_pallet
- * @property int|null $maples_por_cajon
+ * @property string $categoria categoría (Avícola) o color del maple (Recyclamen)
+ * @property string|null $medida medida del maple (Recyclamen): R17, R13
+ * @property int|null $cajones_por_pallet bultos por pallet: cajones (Avícola) o paquetes (Recyclamen)
+ * @property int|null $maples_por_cajon unidades por bulto: maples por cajón (Avícola) o maples por paquete (Recyclamen)
  * @property int $orden
  * @property bool $activo
  */
-#[Fillable(['codigo', 'nombre', 'descripcion', 'categoria', 'cajones_por_pallet', 'maples_por_cajon', 'orden', 'activo'])]
+#[Fillable(['codigo', 'nombre', 'descripcion', 'categoria', 'medida', 'cajones_por_pallet', 'maples_por_cajon', 'orden', 'activo'])]
 class Producto extends Model
 {
-    public const CATEGORIAS = ['blanco' => 'Blanco', 'color' => 'Color', 'estuche' => 'Estuche', 'descarte' => 'Descarte'];
+    use DelSistema;
+
+    /**
+     * Pallets + bultos + unidades sueltas, llevado a la unidad en la que se cuenta el stock del sistema
+     * (cajones en Avícola, unidades en Recyclamen). Las unidades sueltas no cuentan cuando se cuenta en bultos.
+     */
+    public function cantidad(int $pallets, int $bultos, int $unidades = 0): int
+    {
+        $bultos += $pallets * (int) $this->cajones_por_pallet;
+
+        return ($this->sistema ?? Sistema::Avicola)->unidades()['cuenta'] === 'bulto'
+            ? $bultos
+            : $bultos * (int) $this->maples_por_cajon + $unidades;
+    }
 
     protected function casts(): array
     {

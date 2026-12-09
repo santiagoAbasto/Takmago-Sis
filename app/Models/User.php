@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\Sistema;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -83,6 +85,29 @@ class User extends Authenticatable
     {
         return self::query()->where('activo', true)
             ->whereHas('role', fn ($q) => $q->where('permisos->usuarios', 'editar')->where('permisos->roles', 'editar'));
+    }
+
+    /** Puede entrar al sistema: tiene al menos una sección de ese sistema (o una global) habilitada. */
+    public function accedeA(Sistema $sistema): bool
+    {
+        return in_array(true, array_map(fn ($nivel) => $nivel !== 'ninguno', $this->role?->permisosEn($sistema) ?? []), true);
+    }
+
+    /**
+     * Usuarios con acceso a una sección de un sistema (o a cualquiera de sus secciones propias).
+     *
+     * @param  Builder<User>  $query
+     */
+    #[Scope]
+    protected function conAccesoA(Builder $query, Sistema $sistema, ?string $seccion = null): void
+    {
+        $secciones = $seccion ? [$seccion] : array_keys(array_diff_key($sistema->secciones(), Sistema::GLOBALES));
+
+        $query->whereHas('role', fn ($q) => $q->where(function ($w) use ($sistema, $secciones) {
+            foreach ($secciones as $s) {
+                $w->orWhereIn("permisos->{$sistema->value}->{$s}", ['editar', 'ver']);
+            }
+        }));
     }
 
     public function esChofer(): bool

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\DelSistema;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
@@ -18,6 +19,8 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['nombre', 'tipo', 'direccion', 'localidad', 'lat', 'lng', 'activo'])]
 class Deposito extends Model
 {
+    use DelSistema;
+
     public const TIPOS = ['productivo' => 'Productivo', 'venta' => 'Venta al público', 'deposito' => 'Depósito'];
 
     protected function casts(): array

@@ -13,7 +13,7 @@ class ProduccionTest extends TestCase
     {
         $this->crearBase();
 
-        $this->actingAs($this->admin())->post(route('avicola.produccion.store'), [
+        $this->actingAs($this->admin())->post(route('sistema.produccion.store'), [
             'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'turno' => 'tarde', 'pallets' => 2, 'cajones' => 8,
         ])->assertSessionHasNoErrors();
 
@@ -24,7 +24,7 @@ class ProduccionTest extends TestCase
     {
         $this->crearBase();
 
-        $this->actingAs($this->admin())->post(route('avicola.produccion.store'), [
+        $this->actingAs($this->admin())->post(route('sistema.produccion.store'), [
             'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'turno' => 'manana', 'pallets' => 0, 'cajones' => 0,
         ])->assertSessionHasErrors('cajones');
     }

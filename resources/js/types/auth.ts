@@ -1,4 +1,4 @@
-import type { Nivel } from '@/lib/avicola';
+import type { Nivel } from '@/lib/takmago';
 
 export type SeccionPermiso =
     | 'dashboard'
@@ -23,7 +23,10 @@ export type User = {
     es_chofer: boolean;
     deposito_id: number | null;
     turno: string | null;
-    permisos: Record<SeccionPermiso, Nivel>;
+    /** Los del sistema en el que está; en Recyclamen no hay `depositos`. */
+    permisos: Partial<Record<SeccionPermiso, Nivel>>;
+    /** Sistemas a los que puede entrar ('avicola', 'recyclamen'). */
+    sistemas: string[];
     [key: string]: unknown;
 };
 

@@ -1,0 +1,196 @@
+<?php
+
+namespace Tests\Feature\Recyclamen;
+
+use App\Enums\Sistema;
+use App\Models\Cliente;
+use App\Models\Deposito;
+use App\Models\HojaRuta;
+use App\Models\Pedido;
+use App\Models\Producto;
+use App\Models\Role;
+use App\Models\StockMovimiento;
+use App\Models\User;
+use App\Support\Stock;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\URL;
+use Tests\TestCase;
+
+/**
+ * Recyclamen comparte pantallas y tablas con Avícola: acá se prueba lo que lo hace distinto
+ * (un solo depósito, se cuenta en unidades, turno noche) y que un sistema no ve los datos del otro.
+ */
+class RecyclamenTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Deposito $deposito;
+
+    private Producto $producto;
+
+    private Cliente $cliente;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        URL::defaults(['sistema' => 'recyclamen']);
+
+        Sistema::Recyclamen->usar(function () {
+            $this->deposito = Deposito::create(['nombre' => 'Depósito Recyclamen', 'tipo' => 'productivo', 'lat' => -34.65, 'lng' => -59.43]);
+            $this->producto = Producto::create(['codigo' => 'R17VI', 'nombre' => 'R17 Violeta', 'categoria' => 'violeta', 'medida' => 'R17', 'cajones_por_pallet' => 28, 'maples_por_cajon' => 125]);
+            $this->cliente = Cliente::create(['nombre' => 'Coto', 'localidad' => 'Hurlingham', 'lat' => -34.58, 'lng' => -58.63]);
+        });
+    }
+
+    /** @param array<string, string> $permisos */
+    private function usuario(array $permisos, bool $chofer = false): User
+    {
+        $rol = Role::create(['nombre' => 'Rol '.uniqid(), 'permisos' => Role::plano(Sistema::Recyclamen, $permisos), 'es_chofer' => $chofer]);
+
+        return User::factory()->create(['role_id' => $rol->id]);
+    }
+
+    private function admin(): User
+    {
+        return User::factory()->create(['role_id' => Role::create(['nombre' => 'Admin '.uniqid(), 'permisos' => Role::todo('editar')])->id]);
+    }
+
+    public function test_los_registros_quedan_en_su_sistema(): void
+    {
+        $this->assertSame('recyclamen', $this->producto->sistema->value);
+        $this->assertSame(0, Producto::count() - Producto::where('sistema', 'recyclamen')->count(), 'fuera de un sistema se ve todo');
+        $this->assertSame(0, Sistema::Avicola->usar(fn () => Producto::count()), 'Avícola no ve los productos de Recyclamen');
+        $this->assertSame(1, Sistema::Recyclamen->usar(fn () => Producto::count()));
+    }
+
+    public function test_un_id_de_otro_sistema_da_404(): void
+    {
+        $admin = $this->admin();
+        $pedidoAvicola = Sistema::Avicola->usar(fn () => Pedido::create([
+            'fecha' => now(), 'fecha_entrega' => now(), 'estado' => 'pendiente', 'vendedor_id' => $admin->id, 'created_by' => $admin->id,
+            'cliente_id' => Cliente::create(['nombre' => 'Rappi'])->id,
+        ]));
+
+        $this->actingAs($admin)->get(route('sistema.pedidos.edit', ['sistema' => 'recyclamen', 'pedido' => $pedidoAvicola->id]))->assertNotFound();
+        $this->actingAs($admin)->get(route('sistema.pedidos.edit', ['sistema' => 'avicola', 'pedido' => $pedidoAvicola->id]))->assertOk();
+    }
+
+    public function test_el_pedido_sale_del_unico_deposito_y_se_cuenta_en_unidades(): void
+    {
+        $admin = $this->admin();
+        // 2 paquetes + 30 sueltas = 280 maples, cargados en el turno noche.
+        $this->actingAs($admin)->post(route('sistema.produccion.store'), [
+            'producto_id' => $this->producto->id, 'turno' => 'noche', 'cajones' => 2, 'unidades' => 30,
+        ])->assertSessionHasNoErrors();
+
+        $mov = StockMovimiento::withoutGlobalScopes()->firstOrFail();
+        $this->assertSame([280, 'noche', $this->deposito->id], [$mov->cajones, $mov->turno, $mov->deposito_id]);
+
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), [
+            'cliente_id' => $this->cliente->id, 'vendedor_id' => $admin->id, 'estado' => 'en_camino',
+            'fecha' => '2026-12-09 10:00', 'fecha_entrega' => '2026-12-10',
+            'items' => [['producto_id' => $this->producto->id, 'cajones' => 250]],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame($this->deposito->id, Pedido::withoutGlobalScopes()->firstOrFail()->items()->withoutGlobalScopes()->value('deposito_id'));
+        $this->assertSame(30, Sistema::Recyclamen->usar(fn () => Stock::totales()->first()));
+    }
+
+    public function test_el_turno_noche_es_solo_de_recyclamen(): void
+    {
+        $admin = $this->admin();
+        $avicola = Sistema::Avicola->usar(fn () => [
+            Deposito::create(['nombre' => 'Cyclamen', 'tipo' => 'productivo']),
+            Producto::create(['codigo' => 'B1', 'nombre' => 'Blanco 1', 'categoria' => 'blanco', 'cajones_por_pallet' => 24]),
+        ]);
+
+        $this->actingAs($admin)->post(route('sistema.produccion.store', ['sistema' => 'avicola']), [
+            'producto_id' => $avicola[1]->id, 'deposito_id' => $avicola[0]->id, 'turno' => 'noche', 'cajones' => 5,
+        ])->assertSessionHasErrors('turno');
+    }
+
+    public function test_un_producto_de_otro_sistema_no_se_puede_pedir(): void
+    {
+        $admin = $this->admin();
+        $huevo = Sistema::Avicola->usar(fn () => Producto::create(['codigo' => 'B1', 'nombre' => 'Blanco 1', 'categoria' => 'blanco']));
+
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), [
+            'cliente_id' => $this->cliente->id, 'vendedor_id' => $admin->id, 'estado' => 'pendiente',
+            'fecha' => '2026-12-09 10:00', 'fecha_entrega' => '2026-12-10',
+            'items' => [['producto_id' => $huevo->id, 'cajones' => 10]],
+        ])->assertSessionHasErrors('items.0.producto_id');
+    }
+
+    public function test_los_permisos_son_por_sistema(): void
+    {
+        $soloAvicola = User::factory()->create(['role_id' => Role::create([
+            'nombre' => 'Vendedor avícola', 'permisos' => Role::plano(Sistema::Avicola, ['pedidos' => 'editar']),
+        ])->id]);
+
+        $this->actingAs($soloAvicola)->get(route('sistema.pedidos.index', ['sistema' => 'avicola']))->assertOk();
+        // Cada request deja su sistema como valor por defecto de route(): acá se nombra siempre.
+        $this->actingAs($soloAvicola)->get(route('sistema.pedidos.index', ['sistema' => 'recyclamen']))->assertForbidden();
+        $this->actingAs($soloAvicola)->get(route('sistema.config.depositos.index', ['sistema' => 'recyclamen']))->assertForbidden();
+    }
+
+    public function test_editar_un_rol_en_recyclamen_no_toca_sus_permisos_de_avicola(): void
+    {
+        $admin = $this->admin();
+        $rol = Role::create(['nombre' => 'Vendedor', 'permisos' => Role::todo('ver')]);
+
+        $this->actingAs($admin)->put(route('sistema.config.roles.update', ['rol' => $rol->id]), [
+            'permisos' => [...Role::todoEn(Sistema::Recyclamen, 'ninguno'), 'pedidos' => 'editar'],
+        ])->assertSessionHasNoErrors();
+
+        $rol->refresh();
+        $this->assertSame('editar', $rol->nivel('pedidos', Sistema::Recyclamen));
+        $this->assertSame('ninguno', $rol->nivel('stock', Sistema::Recyclamen));
+        $this->assertSame('ver', $rol->nivel('stock', Sistema::Avicola), 'Avícola queda como estaba');
+    }
+
+    public function test_choferes_y_vendedores_son_los_del_sistema(): void
+    {
+        $admin = $this->admin();
+        $choferRecyclamen = $this->usuario(['hoja_ruta' => 'editar'], chofer: true);
+        $choferAvicola = User::factory()->create(['role_id' => Role::create([
+            'nombre' => 'Chofer', 'es_chofer' => true, 'permisos' => Role::plano(Sistema::Avicola, ['hoja_ruta' => 'editar']),
+        ])->id]);
+
+        $this->actingAs($admin)->get(route('sistema.pedidos.create'))
+            ->assertInertia(fn ($page) => $page
+                ->where('choferes', fn ($c) => collect($c)->pluck('id')->all() === [$choferRecyclamen->id])
+                ->etc());
+        $this->assertNotNull($choferAvicola);
+    }
+
+    public function test_las_pantallas_abren(): void
+    {
+        $admin = $this->admin();
+
+        foreach ([
+            'sistema.dashboard', 'sistema.pedidos.index', 'sistema.pedidos.create', 'sistema.hoja-ruta.index',
+            'sistema.produccion.create', 'sistema.produccion.index', 'sistema.ingreso-insumos.create', 'sistema.ingreso-insumos.index',
+            'sistema.stock.index', 'sistema.stock.insumos', 'sistema.reporte.index', 'sistema.config.index',
+            'sistema.config.usuarios.index', 'sistema.config.roles.index', 'sistema.config.productos.index',
+            'sistema.config.clientes.index', 'sistema.config.insumos.index',
+        ] as $ruta) {
+            $this->actingAs($admin)->get(route($ruta))->assertOk();
+        }
+    }
+
+    public function test_la_hoja_de_ruta_se_arma_sin_elegir_deposito(): void
+    {
+        $admin = $this->admin();
+        $pedido = Sistema::Recyclamen->usar(fn () => Pedido::create([
+            'fecha' => now(), 'fecha_entrega' => '2026-12-10', 'estado' => 'para_despachar',
+            'cliente_id' => $this->cliente->id, 'vendedor_id' => $admin->id, 'created_by' => $admin->id,
+        ]));
+
+        $this->actingAs($admin)->post(route('sistema.hoja-ruta.store'), ['pedidos' => [$pedido->id], 'fecha' => '2026-12-10'])
+            ->assertSessionHasNoErrors();
+
+        $hoja = HojaRuta::withoutGlobalScopes()->firstOrFail();
+        $this->assertSame([$this->deposito->id, 'recyclamen'], [$hoja->deposito_id, $hoja->sistema->value]);
+        $this->assertSame('recta', $hoja->ruta['motor'], 'en los tests no hay motor de ruteo: se estima en línea recta');
+    }
+}

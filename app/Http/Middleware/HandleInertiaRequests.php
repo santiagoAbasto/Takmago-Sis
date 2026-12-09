@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\Sistema;
 use App\Models\Role;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -48,9 +49,14 @@ class HandleInertiaRequests extends Middleware
                     'es_chofer' => $user->esChofer(),
                     'deposito_id' => $user->deposito_id,
                     'turno' => $user->turno,
-                    'permisos' => collect(Role::SECCIONES)->mapWithKeys(fn ($_, $s) => [$s => $user->role?->nivel($s) ?? 'ninguno']),
+                    // Los del sistema en el que está (en el hub, solo los globales).
+                    'permisos' => ($sistema = Sistema::actual())
+                        ? ($user->role?->permisosEn($sistema) ?? Role::todoEn($sistema, 'ninguno'))
+                        : array_map(fn ($s) => $user->role?->nivel($s) ?? 'ninguno', array_combine(array_keys(Sistema::GLOBALES), array_keys(Sistema::GLOBALES))),
+                    'sistemas' => array_values(array_map(fn (Sistema $s) => $s->value, array_filter(Sistema::cases(), fn (Sistema $s) => $user->accedeA($s)))),
                 ] : null,
             ],
+            'sistema' => fn () => Sistema::actual()?->paraVista(),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

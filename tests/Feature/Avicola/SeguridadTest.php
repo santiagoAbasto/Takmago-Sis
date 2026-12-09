@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Avicola;
 
+use App\Enums\Sistema;
 use App\Models\HojaRuta;
 use App\Models\Pedido;
 use App\Models\Role;
@@ -45,9 +46,9 @@ class SeguridadTest extends TestCase
         $otro = $this->usuario(['hoja_ruta' => 'editar'], chofer: true);
         $hoja = HojaRuta::create(['fecha' => '2026-12-10', 'deposito_id' => $this->deposito->id, 'chofer_id' => $otro->id, 'created_by' => $otro->id]);
 
-        $this->actingAs($chofer)->get(route('avicola.hoja-ruta.show', $hoja))->assertForbidden();
-        $this->actingAs($chofer)->post(route('avicola.hoja-ruta.despachar', $hoja))->assertForbidden();
-        $this->actingAs($otro)->get(route('avicola.hoja-ruta.show', $hoja))->assertOk();
+        $this->actingAs($chofer)->get(route('sistema.hoja-ruta.show', $hoja))->assertForbidden();
+        $this->actingAs($chofer)->post(route('sistema.hoja-ruta.despachar', $hoja))->assertForbidden();
+        $this->actingAs($otro)->get(route('sistema.hoja-ruta.show', $hoja))->assertOk();
     }
 
     public function test_un_chofer_solo_ve_sus_pedidos_en_la_hoja_de_ruta(): void
@@ -58,7 +59,7 @@ class SeguridadTest extends TestCase
             Pedido::create([...collect($this->datosPedido('para_despachar', 10, $this->admin()->id))->except('items')->all(), 'chofer_id' => $c->id, 'created_by' => $c->id]);
         }
 
-        $this->actingAs($chofer)->get(route('avicola.hoja-ruta.index', ['fecha' => '2026-12-10']))
+        $this->actingAs($chofer)->get(route('sistema.hoja-ruta.index', ['fecha' => '2026-12-10']))
             ->assertInertia(fn ($page) => $page->has('pedidos', 1)->where('pedidos.0.chofer_id', $chofer->id));
     }
 
@@ -66,15 +67,15 @@ class SeguridadTest extends TestCase
     {
         $admin = $this->admin();
 
-        $this->actingAs($admin)->put(route('avicola.config.roles.update', $admin->role), ['permisos' => [...Role::todo('editar'), 'usuarios' => 'ver']]);
+        $this->actingAs($admin)->put(route('sistema.config.roles.update', $admin->role), ['permisos' => [...Role::todoEn(Sistema::Avicola, 'editar'), 'usuarios' => 'ver']]);
         $this->assertSame('editar', $admin->role->refresh()->nivel('usuarios'), 'el único rol administrador no pierde el permiso');
 
         $datos = ['name' => $admin->name, 'email' => $admin->email, 'role_id' => $admin->role_id, 'activo' => false];
-        $this->actingAs($admin)->put(route('avicola.config.usuarios.update', $admin), $datos);
+        $this->actingAs($admin)->put(route('sistema.config.usuarios.update', $admin), $datos);
         $this->assertTrue($admin->refresh()->activo, 'nadie se da de baja a sí mismo');
 
         $otroRol = Role::create(['nombre' => 'Vendedor', 'permisos' => Role::todo('ver')]);
-        $this->actingAs($admin)->put(route('avicola.config.usuarios.update', $admin), [...$datos, 'activo' => true, 'role_id' => $otroRol->id]);
+        $this->actingAs($admin)->put(route('sistema.config.usuarios.update', $admin), [...$datos, 'activo' => true, 'role_id' => $otroRol->id]);
         $this->assertSame($admin->role->id, $admin->refresh()->role_id, 'nadie se cambia el rol a sí mismo');
     }
 
@@ -83,7 +84,7 @@ class SeguridadTest extends TestCase
         $admin = $this->admin();
         $otro = User::factory()->create(['role_id' => $admin->role_id]);
 
-        $this->actingAs($admin)->put(route('avicola.config.usuarios.update', $otro), [
+        $this->actingAs($admin)->put(route('sistema.config.usuarios.update', $otro), [
             'name' => $otro->name, 'email' => $otro->email, 'role_id' => $otro->role_id, 'activo' => false,
         ])->assertSessionHasNoErrors();
 
@@ -97,7 +98,7 @@ class SeguridadTest extends TestCase
         StockMovimiento::create(['producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'fecha_produccion' => '2026-12-01',
             'cajones' => 5, 'tipo' => 'produccion', 'turno' => 'manana', 'user_id' => $operario->id]);
 
-        $this->actingAs($admin)->delete(route('avicola.config.usuarios.destroy', $operario));
+        $this->actingAs($admin)->delete(route('sistema.config.usuarios.destroy', $operario));
 
         $this->assertFalse($operario->refresh()->activo);
         $this->assertSame($operario->id, StockMovimiento::firstOrFail()->user_id, 'la producción conserva quién la cargó');
@@ -113,7 +114,7 @@ class SeguridadTest extends TestCase
         $this->producto->update(['nombre' => '=HYPERLINK("http://x","clic")']);
         $this->producir(5, now()->toDateString());
 
-        $csv = $this->actingAs($this->admin())->get(route('avicola.produccion.export'))->streamedContent();
+        $csv = $this->actingAs($this->admin())->get(route('sistema.produccion.export'))->streamedContent();
 
         $this->assertStringContainsString("'=HYPERLINK", $csv);
         $this->assertStringStartsWith("\u{FEFF}Fecha;Hora;", $csv);

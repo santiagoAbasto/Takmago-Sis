@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\DelSistema;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,6 +23,8 @@ use Illuminate\Support\Carbon;
 #[Fillable(['insumo_id', 'deposito_id', 'cantidad', 'tipo', 'user_id', 'created_at'])]
 class InsumoMovimiento extends Model
 {
+    use DelSistema;
+
     protected function casts(): array
     {
         return ['cantidad' => 'float'];

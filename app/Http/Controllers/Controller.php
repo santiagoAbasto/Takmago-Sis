@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Sistema;
 use App\Models\Deposito;
 use App\Models\Producto;
 use App\Models\User;
@@ -12,6 +13,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
+use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use RuntimeException;
@@ -19,6 +21,37 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 abstract class Controller
 {
+    /** Tablas con columna `sistema` (modelos con DelSistema): las reglas exists/unique se limitan al sistema actual. */
+    private const DEL_SISTEMA = ['productos', 'clientes', 'depositos', 'insumos', 'pedidos', 'pedido_items', 'hojas_ruta', 'stock_movimientos', 'insumo_movimientos'];
+
+    protected function sistema(): Sistema
+    {
+        return Sistema::actual() ?? throw new RuntimeException('Esta acción corre dentro de un sistema (/{sistema}/...).');
+    }
+
+    /** Existe en el sistema actual: un id de otro sistema no vale. */
+    protected function existe(string $tabla, string $columna = 'id'): Exists
+    {
+        return $this->delSistema(Rule::exists($tabla, $columna), $tabla);
+    }
+
+    /** No se repite dentro del sistema actual (en otro sistema puede haber uno igual). */
+    protected function unico(string $tabla, string $columna, ?int $ignorar = null): Unique
+    {
+        return $this->delSistema(Rule::unique($tabla, $columna)->ignore($ignorar), $tabla);
+    }
+
+    /**
+     * @template T of Exists|Unique
+     *
+     * @param  T  $regla
+     * @return T
+     */
+    private function delSistema(Exists|Unique $regla, string $tabla): Exists|Unique
+    {
+        return in_array($tabla, self::DEL_SISTEMA, true) ? $regla->where('sistema', $this->sistema()->value) : $regla;
+    }
+
     protected function toast(string $message, string $type = 'success'): void
     {
         Inertia::flash('toast', ['type' => $type, 'message' => $message]);
@@ -41,7 +74,7 @@ abstract class Controller
     {
         $actuales = array_values(array_filter($actuales, fn ($id) => $id !== null));
 
-        return Rule::exists($tabla, 'id')->where(fn ($q) => $q->where('activo', true)->orWhereIn('id', $actuales));
+        return $this->existe($tabla)->where(fn ($q) => $q->where('activo', true)->orWhereIn('id', $actuales));
     }
 
     /**
@@ -93,7 +126,13 @@ abstract class Controller
     protected function productos(): Collection
     {
         return Producto::query()->where('activo', true)->orderBy('orden')->orderBy('codigo')
-            ->get(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'cajones_por_pallet', 'maples_por_cajon']);
+            ->get(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'medida', 'cajones_por_pallet', 'maples_por_cajon']);
+    }
+
+    /** Recyclamen produce y despacha desde un solo lugar: ese depósito se usa sin preguntar. */
+    protected function depositoUnico(): ?Deposito
+    {
+        return $this->sistema()->multiDeposito() ? null : Deposito::query()->where('activo', true)->orderBy('id')->first();
     }
 
     /** @return Collection<int, Deposito> */
@@ -102,18 +141,26 @@ abstract class Controller
         return Deposito::query()->where('activo', true)->orderBy('id')->get(['id', 'nombre', 'tipo']);
     }
 
-    /** @return Collection<int, User> */
+    /**
+     * Choferes con acceso a la hoja de ruta de este sistema.
+     *
+     * @return Collection<int, User>
+     */
     protected function choferes(): Collection
     {
-        return User::query()->where('activo', true)
+        return User::query()->where('activo', true)->conAccesoA($this->sistema(), 'hoja_ruta')
             ->whereHas('role', fn ($q) => $q->where('es_chofer', true))
             ->orderBy('name')->get(['id', 'name']);
     }
 
-    /** @return Collection<int, User> */
+    /**
+     * Quienes pueden tomar pedidos en este sistema.
+     *
+     * @return Collection<int, User>
+     */
     protected function vendedores(): Collection
     {
-        return User::query()->where('activo', true)
+        return User::query()->where('activo', true)->conAccesoA($this->sistema(), 'pedidos')
             ->whereHas('role', fn ($q) => $q->where('es_chofer', false))
             ->orderBy('name')->get(['id', 'name']);
     }

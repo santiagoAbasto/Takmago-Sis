@@ -23,19 +23,19 @@ class ProduccionInsumosTest extends TestCase
     public function test_no_se_borra_ni_achica_produccion_que_ya_salio(): void
     {
         $admin = $this->admin();
-        $this->actingAs($admin)->post(route('avicola.produccion.store'), [
+        $this->actingAs($admin)->post(route('sistema.produccion.store'), [
             'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'turno' => 'manana', 'cajones' => 50,
         ]);
         $registro = StockMovimiento::where('tipo', 'produccion')->firstOrFail();
-        $this->actingAs($admin)->post(route('avicola.pedidos.store'), $this->datosPedido('en_camino', 40, $admin->id));
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('en_camino', 40, $admin->id));
 
-        $this->actingAs($admin)->delete(route('avicola.produccion.destroy', $registro));
+        $this->actingAs($admin)->delete(route('sistema.produccion.destroy', $registro));
         $this->assertModelExists($registro);
 
         $datos = ['producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'turno' => 'manana'];
-        $this->actingAs($admin)->put(route('avicola.produccion.update', $registro), [...$datos, 'cajones' => 20])
+        $this->actingAs($admin)->put(route('sistema.produccion.update', $registro), [...$datos, 'cajones' => 20])
             ->assertSessionHasErrors('cajones');
-        $this->actingAs($admin)->put(route('avicola.produccion.update', $registro), [...$datos, 'cajones' => 45])
+        $this->actingAs($admin)->put(route('sistema.produccion.update', $registro), [...$datos, 'cajones' => 45])
             ->assertSessionHasNoErrors();
 
         $this->assertSame(5, Stock::totales()->first());
@@ -45,7 +45,7 @@ class ProduccionInsumosTest extends TestCase
     {
         $admin = $this->admin();
         $insumo = Insumo::create(['codigo' => 'M30', 'nombre' => 'Maples x30', 'categoria' => 'Maples', 'unidad' => 'pallets']);
-        $mover = fn (string $tipo, float $cantidad) => $this->actingAs($admin)->post(route('avicola.ingreso-insumos.store'), [
+        $mover = fn (string $tipo, float $cantidad) => $this->actingAs($admin)->post(route('sistema.ingreso-insumos.store'), [
             'insumo_id' => $insumo->id, 'deposito_id' => $this->deposito->id, 'tipo' => $tipo, 'cantidad' => $cantidad,
         ]);
 
@@ -62,7 +62,7 @@ class ProduccionInsumosTest extends TestCase
         $insumo = Insumo::create(['codigo' => 'M30', 'nombre' => 'Maples x30', 'categoria' => 'Maples', 'unidad' => 'pallets']);
         InsumoMovimiento::create(['insumo_id' => $insumo->id, 'deposito_id' => $this->deposito->id, 'cantidad' => 3, 'tipo' => 'ingreso']);
 
-        $this->actingAs($admin)->delete(route('avicola.config.insumos.destroy', $insumo));
+        $this->actingAs($admin)->delete(route('sistema.config.insumos.destroy', $insumo));
 
         $this->assertFalse($insumo->refresh()->activo);
         $this->assertSame(1, InsumoMovimiento::count(), 'el historial no se pierde');
