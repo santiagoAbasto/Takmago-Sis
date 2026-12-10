@@ -2,7 +2,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { Icono } from '@/components/takmago/icono';
 import type { NombreIcono } from '@/components/takmago/icono';
 import { cn } from '@/lib/utils';
-import { dashboard } from '@/routes/sistema';
+import { inicio } from '@/routes/sistema';
 
 type Sistema = {
     titulo: string;
@@ -10,7 +10,7 @@ type Sistema = {
     icono: NombreIcono;
     color: string;
     fondo: string;
-    /** Slug del sistema: si el usuario tiene acceso, la tarjeta lleva a su dashboard. */
+    /** Slug del sistema: si el usuario tiene acceso, la tarjeta lo lleva a su primera sección habilitada. */
     slug?: string;
 };
 
@@ -119,7 +119,7 @@ export default function Sistemas() {
                             s={s}
                             href={
                                 s.slug && auth.user.sistemas.includes(s.slug)
-                                    ? dashboard.url({ sistema: s.slug })
+                                    ? inicio.url({ sistema: s.slug })
                                     : undefined
                             }
                         />

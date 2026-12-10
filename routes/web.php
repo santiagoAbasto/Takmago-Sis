@@ -14,7 +14,7 @@ Route::middleware('auth')->group(function () {
     // (ver AppServiceProvider) y el middleware lo saca de los parámetros de los controladores.
     Route::prefix('{sistema}')->whereIn('sistema', array_column(SistemaEnum::cases(), 'value'))
         ->middleware('sistema')->name('sistema.')->group(function () {
-            Route::get('/', fn () => to_route('sistema.dashboard'))->name('inicio');
+            Route::get('/', Sistema\InicioController::class)->name('inicio');
 
             Route::get('dashboard', Sistema\DashboardController::class)->middleware('permiso:dashboard')->name('dashboard');
 

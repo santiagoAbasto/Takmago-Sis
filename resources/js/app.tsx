@@ -1,4 +1,4 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, type ResolvedComponent } from '@inertiajs/react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import AuthLayout from '@/layouts/auth-layout';
@@ -14,8 +14,20 @@ let sistemaActual: string | null = null;
 setUrlDefaults(() => (sistemaActual ? { sistema: sistemaActual } : {}));
 
 const appName = import.meta.env.VITE_APP_NAME || 'Takmago';
+const pages = import.meta.glob<{ default: ResolvedComponent }>(
+    './pages/**/*.tsx',
+);
 
 void createInertiaApp({
+    resolve: async (name) => {
+        const page = pages[`./pages/${name}.tsx`];
+
+        if (!page) {
+            throw new Error(`No se encontró la página de Inertia: ${name}`);
+        }
+
+        return (await page()).default;
+    },
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name, page) => {
         // Se resuelve antes de dibujar la página: sus URLs ya salen con el sistema correcto.

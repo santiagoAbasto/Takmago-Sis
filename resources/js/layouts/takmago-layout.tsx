@@ -453,7 +453,7 @@ export function SistemaLayout({ children }: { children: ReactNode }) {
                         </Dialog.Portal>
                     </Dialog.Root>
                     <span className="h-7 border-l border-linea" />
-                    <Link href={rutas.dashboard()} aria-label={sistema.nombre}>
+                    <Link href={rutas.inicio()} aria-label={sistema.nombre}>
                         <LogoSistema sistema={sistema} />
                     </Link>
                 </div>
