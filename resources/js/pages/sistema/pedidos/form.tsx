@@ -3,12 +3,12 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Icono } from '@/components/takmago/icono';
 import type { NombreIcono } from '@/components/takmago/icono';
+import { SelectorProducto } from '@/components/takmago/selector-producto';
 import {
     Badge,
     Boton,
     BotonIcono,
     Campo,
-    Chip,
     Confirmar,
     Encabezado,
     FECHA_NATIVA,
@@ -26,12 +26,10 @@ import {
     fmt,
     hora,
     horario,
-    hoyISO,
     numeroPedido,
     palletsYCajones,
     plural,
     resumen,
-    sumarDias,
 } from '@/lib/takmago';
 import {
     cantidad,
@@ -40,13 +38,15 @@ import {
     partir,
     useSistema,
 } from '@/lib/sistema';
-import { etiquetaProducto } from '@/lib/takmago';
 import { cn } from '@/lib/utils';
 import pedidos from '@/routes/sistema/pedidos';
 
-/** Con un solo depósito (Recyclamen) el ítem no lleva depósito: el servidor lo completa. */
+/**
+ * Con un solo depósito (Recyclamen) el ítem no lleva depósito: el servidor lo completa. Una fila recién
+ * agregada no tiene producto ni cantidad hasta que se eligen; las filas sin producto no se envían.
+ */
 type Item = {
-    producto_id: number;
+    producto_id: number | null;
     deposito_id?: number;
     cajones: number;
     vencimiento: string | null;
@@ -115,14 +115,13 @@ function ConIcono({
     );
 }
 
-export default function PedidoForm(props: Props) {
+function Formulario(props: Props) {
     const { pedido, productos, depositos } = props;
     const { auth } = usePage().props;
     const sistema = useSistema();
     // Avícola elige depósito y vencimiento por producto y cuenta en cajones; Recyclamen sale de un solo
     // depósito y se carga en pallets, paquetes o unidades (los tres campos se completan entre sí).
     const varios = sistema.multiDeposito;
-    const enUnidades = sistema.unidades.cuenta === 'unidad';
     const [bultos, unidadesTxt] = [
         sistema.unidades.bulto[1],
         sistema.unidades.unidad[1],
@@ -140,34 +139,46 @@ export default function PedidoForm(props: Props) {
         depositos.find((d) => d.tipo === 'productivo')?.id ??
         depositos[0]?.id;
     const [borrar, setBorrar] = useState(false);
+    // Fila agregada con «Agregar producto»: su selector se abre solo.
+    const [nueva, setNueva] = useState<number | null>(null);
+    const filaVacia = (): Item => ({
+        producto_id: null,
+        ...(varios ? { deposito_id: depositoInicial } : {}),
+        cajones: 0,
+        vencimiento: null,
+    });
 
+    // Un pedido nuevo arranca vacío: sin cliente, vendedor ni fecha de entrega, y con una fila sin producto.
+    // Solo la fecha del pedido (hoy) y el estado (pendiente) vienen puestos.
     const form = useForm({
         cliente_id: pedido?.cliente_id ?? '',
-        vendedor_id:
-            pedido?.vendedor_id ??
-            props.vendedores.find((v) => v.id === auth.user.id)?.id ??
-            '',
+        vendedor_id: pedido?.vendedor_id ?? '',
         chofer_id: pedido?.chofer_id ?? '',
         camion: pedido?.camion ?? '',
         estado: pedido?.estado ?? 'pendiente',
         fecha: fechaHoraLocal(pedido?.fecha),
-        fecha_entrega: pedido?.fecha_entrega ?? sumarDias(hoyISO(), 1),
+        fecha_entrega: pedido?.fecha_entrega ?? '',
         lugar_entrega: pedido?.lugar_entrega ?? '',
         observaciones: pedido?.observaciones ?? '',
-        items: (pedido?.items ?? []).map(
-            ({ producto_id, deposito_id, cajones, vencimiento }) => ({
-                producto_id,
-                ...(varios ? { deposito_id } : {}),
-                cajones,
-                vencimiento,
-            }),
-        ) as Item[],
+        items: pedido
+            ? pedido.items.map(
+                  ({ producto_id, deposito_id, cajones, vencimiento }) => ({
+                      producto_id,
+                      ...(varios ? { deposito_id } : {}),
+                      cajones,
+                      vencimiento,
+                  }),
+              )
+            : [filaVacia()],
     });
     const { data, setData, errors } = form;
     const cliente = props.clientes.find(
         (c) => c.id === Number(data.cliente_id),
     );
-    const total = resumen(data.items, productos);
+    const conProducto = data.items.filter(
+        (it): it is Item & { producto_id: number } => it.producto_id !== null,
+    );
+    const total = resumen(conProducto, productos);
     // Recyclamen: pallets y paquetes armados producto por producto, y el total en unidades.
     const totalPartes = data.items.reduce(
         (acc, it) => {
@@ -199,27 +210,25 @@ export default function PedidoForm(props: Props) {
             data.items.map((it, j) => (j === i ? { ...it, ...cambios } : it)),
         );
     const agregar = () => {
-        const usado = new Set(data.items.map((i) => i.producto_id));
-        const libre = productos.find((p) => !usado.has(p.id)) ?? productos[0];
-        setData('items', [
-            ...data.items,
-            {
-                producto_id: libre.id,
-                ...(varios ? { deposito_id: depositoInicial } : {}),
-                // Avícola arranca con un pallet; Recyclamen con un paquete.
-                cajones: enUnidades
-                    ? (libre.maples_por_cajon ?? 1)
-                    : (libre.cajones_por_pallet ?? 1),
-                vencimiento: null,
-            },
-        ]);
+        setNueva(data.items.length);
+        setData('items', [...data.items, filaVacia()]);
     };
-    const guardar = () =>
-        pedido
+    // Elegido el producto, el foco pasa a la cantidad que se carga primero: cajones o paquetes.
+    const aLaCantidad = (i: number) =>
+        document.getElementById(`pedido-cantidad-${i}`)?.focus();
+    const guardar = () => {
+        // Las filas que quedaron sin producto no se envían; si no queda ninguna, el servidor pide al menos una.
+        form.transform((d) => ({
+            ...d,
+            items: d.items.filter((it) => it.producto_id !== null),
+        }));
+
+        return pedido
             ? form.put(pedidos.update.url({ pedido: pedido.id }), {
                   preserveScroll: true,
               })
             : form.post(pedidos.store.url());
+    };
     const errorItems =
         errors.items ??
         Object.entries(errors).find(([k]) => k.startsWith('items.'))?.[1];
@@ -293,10 +302,10 @@ export default function PedidoForm(props: Props) {
                                 )}
                             >
                                 {salio
-                                    ? `${plural(data.items.length, 'producto', 'productos')} · ya salió del depósito: los productos no se cambian`
+                                    ? `${plural(conProducto.length, 'producto', 'productos')} · ya salió del depósito: los productos no se cambian`
                                     : varios
-                                      ? `${plural(data.items.length, 'producto', 'productos')} · los cajones completan pallets y maples`
-                                      : `${plural(data.items.length, 'producto', 'productos')} · podés cambiar los pallets, los ${bultos}, las ${unidadesTxt} o quitar productos${porPalletGeneral ? ` · 1 pallet = ${plural(porPalletGeneral, sistema.unidades.bulto[0], bultos)}` : ''}`}
+                                      ? `${plural(conProducto.length, 'producto', 'productos')} · los cajones completan pallets y maples`
+                                      : `${plural(conProducto.length, 'producto', 'productos')} · podés cambiar los pallets, los ${bultos}, las ${unidadesTxt} o quitar productos${porPalletGeneral ? ` · 1 pallet = ${plural(porPalletGeneral, sistema.unidades.bulto[0], bultos)}` : ''}`}
                             </span>
                         }
                         acciones={
@@ -395,56 +404,50 @@ export default function PedidoForm(props: Props) {
 
                                 return (
                                     <tr key={i}>
-                                        <Td>
-                                            <label className="relative flex items-center gap-3">
-                                                {p && (
-                                                    <Chip
-                                                        codigo={etiquetaProducto(
-                                                            p,
-                                                        )}
-                                                        // En el pedido de Recyclamen el chip va en gris (así está en el Figma).
-                                                        categoria={
-                                                            varios
-                                                                ? p.categoria
-                                                                : 'blanco'
-                                                        }
-                                                    />
-                                                )}
-                                                <span className="min-w-0">
-                                                    <span className="block truncate font-semibold">
-                                                        {p?.nombre}
-                                                    </span>
-                                                    {varios && (
-                                                        <span className="mt-0.5 block truncate text-[12px] leading-4 text-tinta-2">
-                                                            {p?.descripcion}
-                                                        </span>
-                                                    )}
-                                                </span>
-                                                <select
-                                                    aria-label="Producto"
-                                                    disabled={fijos}
-                                                    value={it.producto_id}
-                                                    onChange={(e) =>
-                                                        cambiarItem(i, {
-                                                            producto_id: Number(
-                                                                e.target.value,
+                                        <Td className="pr-4">
+                                            <SelectorProducto
+                                                productos={productos}
+                                                valor={it.producto_id}
+                                                disabled={fijos}
+                                                abrirAlMontar={i === nueva}
+                                                usados={
+                                                    new Set(
+                                                        data.items
+                                                            .filter(
+                                                                (_, j) =>
+                                                                    j !== i,
+                                                            )
+                                                            .map(
+                                                                (x) =>
+                                                                    x.producto_id,
+                                                            )
+                                                            .filter(
+                                                                (x) =>
+                                                                    x !== null,
                                                             ),
-                                                        })
-                                                    }
-                                                    className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-default"
-                                                >
-                                                    {productos.map((o) => (
-                                                        <option
-                                                            key={o.id}
-                                                            value={o.id}
-                                                        >
-                                                            {o.medida
-                                                                ? o.nombre
-                                                                : `${o.codigo} · ${o.nombre}`}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </label>
+                                                    )
+                                                }
+                                                disponible={(id) =>
+                                                    disponibleDe({
+                                                        ...it,
+                                                        producto_id: id,
+                                                    })
+                                                }
+                                                // En el pedido de Recyclamen el chip va en gris (así está en el Figma).
+                                                colorChip={(x) =>
+                                                    varios
+                                                        ? x.categoria
+                                                        : 'blanco'
+                                                }
+                                                conDescripcion={varios}
+                                                onElegir={(id) => {
+                                                    setNueva(null);
+                                                    cambiarItem(i, {
+                                                        producto_id: id,
+                                                    });
+                                                }}
+                                                onElegido={() => aLaCantidad(i)}
+                                            />
                                         </Td>
                                         {varios ? (
                                             <>
@@ -455,10 +458,13 @@ export default function PedidoForm(props: Props) {
                                                         min={0}
                                                         step={0.5}
                                                         disabled={
-                                                            fijos || !porPallet
+                                                            fijos ||
+                                                            !p ||
+                                                            !porPallet
                                                         }
                                                         value={
-                                                            porPallet
+                                                            porPallet &&
+                                                            it.cajones
                                                                 ? Math.round(
                                                                       (Number(
                                                                           it.cajones,
@@ -487,11 +493,12 @@ export default function PedidoForm(props: Props) {
                                                 </Td>
                                                 <Td className="pr-6 text-right">
                                                     <input
+                                                        id={`pedido-cantidad-${i}`}
                                                         aria-label="Cajones"
                                                         type="number"
                                                         min={1}
-                                                        disabled={fijos}
-                                                        value={it.cajones}
+                                                        disabled={fijos || !p}
+                                                        value={it.cajones || ''}
                                                         onChange={(e) =>
                                                             cambiarItem(i, {
                                                                 cajones:
@@ -517,11 +524,15 @@ export default function PedidoForm(props: Props) {
                                                             'inline-flex items-center justify-end',
                                                         )}
                                                     >
-                                                        {fmt(
-                                                            Number(it.cajones) *
-                                                                (p?.maples_por_cajon ??
-                                                                    0),
-                                                        )}
+                                                        {p
+                                                            ? fmt(
+                                                                  Number(
+                                                                      it.cajones,
+                                                                  ) *
+                                                                      (p.maples_por_cajon ??
+                                                                          0),
+                                                              )
+                                                            : '—'}
                                                     </span>
                                                 </Td>
                                                 <Td className="pr-4">
@@ -618,13 +629,9 @@ export default function PedidoForm(props: Props) {
                                                                 : 'text-tinta-2',
                                                         )}
                                                     >
-                                                        {fmt(
-                                                            Math.max(
-                                                                0,
-                                                                disponible,
-                                                            ),
-                                                        )}{' '}
-                                                        disponibles
+                                                        {p
+                                                            ? `${fmt(Math.max(0, disponible))} disponibles`
+                                                            : 'Elegí el producto'}
                                                     </span>
                                                 </Td>
                                                 <Td className="pr-5 text-right">
@@ -642,7 +649,11 @@ export default function PedidoForm(props: Props) {
                                                             fijos ||
                                                             !p?.cajones_por_pallet
                                                         }
-                                                        value={eq.pallets}
+                                                        value={
+                                                            it.cajones
+                                                                ? eq.pallets
+                                                                : ''
+                                                        }
                                                         onChange={(e) =>
                                                             fijar(
                                                                 'pallets',
@@ -654,11 +665,16 @@ export default function PedidoForm(props: Props) {
                                                 </Td>
                                                 <Td className="pr-6 text-right">
                                                     <input
+                                                        id={`pedido-cantidad-${i}`}
                                                         aria-label={bultos}
                                                         type="number"
                                                         min={0}
-                                                        disabled={fijos}
-                                                        value={eq.bultos}
+                                                        disabled={fijos || !p}
+                                                        value={
+                                                            it.cajones
+                                                                ? eq.bultos
+                                                                : ''
+                                                        }
                                                         onChange={(e) =>
                                                             fijar(
                                                                 'bultos',
@@ -673,8 +689,12 @@ export default function PedidoForm(props: Props) {
                                                         aria-label={unidadesTxt}
                                                         type="number"
                                                         min={1}
-                                                        disabled={fijos}
-                                                        value={eq.unidades}
+                                                        disabled={fijos || !p}
+                                                        value={
+                                                            it.cajones
+                                                                ? eq.unidades
+                                                                : ''
+                                                        }
                                                         onChange={(e) =>
                                                             fijar(
                                                                 'unidades',
@@ -691,9 +711,14 @@ export default function PedidoForm(props: Props) {
                                                             'font-semibold text-red-700',
                                                     )}
                                                 >
-                                                    {fmt(
-                                                        Math.max(0, disponible),
-                                                    )}
+                                                    {p
+                                                        ? fmt(
+                                                              Math.max(
+                                                                  0,
+                                                                  disponible,
+                                                              ),
+                                                          )
+                                                        : '—'}
                                                 </Td>
                                                 <Td className="pr-5 text-right">
                                                     {quitar}
@@ -1025,4 +1050,12 @@ export default function PedidoForm(props: Props) {
             )}
         </>
     );
+}
+
+/**
+ * Al crear, el servidor redirige a la edición del pedido nuevo con el mismo componente: con otra key el
+ * formulario se arma de cero con lo guardado, sin las filas vacías que quedaron del alta.
+ */
+export default function PedidoForm(props: Props) {
+    return <Formulario key={props.pedido?.id ?? 'nuevo'} {...props} />;
 }

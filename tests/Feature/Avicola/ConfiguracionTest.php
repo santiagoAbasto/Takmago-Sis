@@ -60,6 +60,27 @@ class ConfiguracionTest extends TestCase
         $this->assertModelMissing($registro);
     }
 
+    public function test_el_alta_de_insumo_arma_el_codigo_con_el_nombre(): void
+    {
+        $admin = $this->admin();
+        $alta = fn (string $nombre) => $this->actingAs($admin)->post(route('sistema.config.insumos.store'), [
+            'nombre' => $nombre, 'categoria' => 'Cajas y estuches', 'unidad' => 'unidades',
+        ])->assertSessionHasNoErrors();
+
+        $alta('Cartón');
+        $alta('Cartón corrugado');
+        $alta('Cartón');
+        $alta('Bolsas R17 chicas');
+
+        $this->assertSame(['CAR', 'CC', 'CAR2', 'BR17C'], Insumo::query()->latest('id')->take(4)->pluck('codigo')->reverse()->values()->all());
+
+        // Al editar, el código se sigue pudiendo cambiar pero no dejar vacío.
+        $insumo = Insumo::query()->where('codigo', 'CAR')->firstOrFail();
+        $this->actingAs($admin)->put(route('sistema.config.insumos.update', ['insumo' => $insumo]), [
+            'codigo' => '', 'nombre' => 'Cartón', 'categoria' => 'Cajas y estuches', 'unidad' => 'unidades',
+        ])->assertSessionHasErrors('codigo');
+    }
+
     public function test_solo_ver_no_permite_cambiar_la_configuracion(): void
     {
         $lector = $this->usuario(['productos' => 'ver']);

@@ -144,33 +144,56 @@ function Formulario({
             guardando={processing}
             guardar={insumo ? 'Guardar cambios' : 'Crear insumo'}
         >
-            <div className="grid grid-cols-[120px_1fr] gap-4">
-                <Campo label="Código" error={errors.codigo}>
-                    <input
-                        value={data.codigo}
-                        onChange={(e) =>
-                            setData('codigo', e.target.value.toUpperCase())
-                        }
-                        maxLength={10}
-                        className={cn(INPUT, 'uppercase')}
-                        autoFocus
-                    />
-                </Campo>
-                <Campo label="Nombre" error={errors.nombre}>
+            {/* El alta pide solo el nombre: el código lo arma el servidor a partir de él. Código y
+                descripción se pueden cambiar después, al editar. */}
+            {insumo ? (
+                <>
+                    <div className="grid grid-cols-[120px_1fr] gap-4">
+                        <Campo label="Código" error={errors.codigo}>
+                            <input
+                                value={data.codigo}
+                                onChange={(e) =>
+                                    setData(
+                                        'codigo',
+                                        e.target.value.toUpperCase(),
+                                    )
+                                }
+                                maxLength={10}
+                                className={cn(INPUT, 'uppercase')}
+                            />
+                        </Campo>
+                        <Campo label="Nombre" error={errors.nombre}>
+                            <input
+                                value={data.nombre}
+                                onChange={(e) =>
+                                    setData('nombre', e.target.value)
+                                }
+                                className={INPUT}
+                                autoFocus
+                            />
+                        </Campo>
+                    </div>
+                    <Campo label="Descripción" error={errors.descripcion}>
+                        <input
+                            value={data.descripcion}
+                            onChange={(e) =>
+                                setData('descripcion', e.target.value)
+                            }
+                            className={INPUT}
+                        />
+                    </Campo>
+                </>
+            ) : (
+                <Campo label="Nombre" error={errors.nombre ?? errors.codigo}>
                     <input
                         value={data.nombre}
                         onChange={(e) => setData('nombre', e.target.value)}
+                        placeholder="Ej.: Tinta violeta"
                         className={INPUT}
+                        autoFocus
                     />
                 </Campo>
-            </div>
-            <Campo label="Descripción" error={errors.descripcion}>
-                <input
-                    value={data.descripcion}
-                    onChange={(e) => setData('descripcion', e.target.value)}
-                    className={INPUT}
-                />
-            </Campo>
+            )}
             <div className="grid grid-cols-2 gap-4">
                 <Campo label="Categoría" error={errors.categoria}>
                     <Lista

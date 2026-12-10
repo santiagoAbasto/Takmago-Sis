@@ -26,6 +26,8 @@ class InsumoController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validar($request);
+        // El alta no pide código: se arma con el nombre.
+        $data['codigo'] ??= Insumo::codigoPara($data['nombre']);
         Insumo::create($data)->productos()->sync($data['productos'] ?? []);
         $this->toast('Insumo creado.');
 
@@ -55,7 +57,7 @@ class InsumoController extends Controller
     private function validar(Request $request, ?Insumo $insumo = null): array
     {
         return $request->validate([
-            'codigo' => ['required', 'string', 'max:10', $this->unico('insumos', 'codigo', $insumo?->id)],
+            'codigo' => [$insumo ? 'required' : 'nullable', 'string', 'max:10', $this->unico('insumos', 'codigo', $insumo?->id)],
             'nombre' => ['required', 'string', 'max:100'],
             'descripcion' => ['nullable', 'string', 'max:255'],
             'categoria' => ['required', Rule::in($this->sistema()->categoriasInsumo())],
