@@ -73,6 +73,7 @@ const ACCION =
     'inline-flex size-auto cursor-pointer items-center justify-center rounded p-0 text-tinta-2 hover:bg-transparent hover:text-tinta';
 
 const DIAS = [
+    { valor: 'recientes', label: 'Más reciente' },
     { valor: '7', label: 'Últimos 7 días' },
     { valor: '30', label: 'Últimos 30 días' },
     { valor: '90', label: 'Últimos 90 días' },
@@ -180,7 +181,11 @@ export default function PedidosIndex(props: Props) {
                 bajada={`${plural(props.totalPedidos, 'pedido', 'pedidos')} ${
                     DIAS.find((d) => d.valor === filtros.dias)
                         ?.label.toLowerCase()
-                        .replace('todas', 'en total') ?? ''
+                        .replace('todas', 'en total')
+                        .replace(
+                            'más reciente',
+                            'en total, del más reciente al más antiguo',
+                        ) ?? ''
                 }${varios ? ', separados por depósito' : ''}`}
                 acciones={
                     editable && (

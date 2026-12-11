@@ -22,7 +22,7 @@ class PedidoController extends Controller
         $f = $request->validate([
             'deposito' => ['nullable', 'integer'],
             'q' => ['nullable', 'string', 'max:100'],
-            'dias' => ['nullable', 'in:7,30,90,todos'],
+            'dias' => ['nullable', 'in:7,30,90,todos,recientes'],
             'cliente' => ['nullable', 'integer'],
             'vendedor' => ['nullable', 'integer'],
             'camion' => ['nullable', 'string', 'max:20'],
@@ -30,7 +30,7 @@ class PedidoController extends Controller
         $dias = $f['dias'] ?? '7';
 
         $base = Pedido::query()
-            ->when($dias !== 'todos', fn ($q) => $q->where('fecha', '>=', Carbon::today()->subDays((int) $dias - 1)))
+            ->when(! in_array($dias, ['todos', 'recientes'], true), fn ($q) => $q->where('fecha', '>=', Carbon::today()->subDays((int) $dias - 1)))
             ->when($f['q'] ?? null, function ($q, $texto) {
                 $numero = (int) ltrim($texto, '#0');
                 $q->where(fn ($w) => $w->whereHas('cliente', fn ($c) => $c->where('nombre', 'like', "%{$texto}%"))
@@ -50,6 +50,8 @@ class PedidoController extends Controller
 
         $pedidos = (clone $filtrado)
             ->with(['cliente:id,nombre,tipo', 'vendedor:id,name', 'items:id,pedido_id,producto_id,cajones'])
+            // "Más reciente": todos los pedidos, primero el último que se cargó.
+            ->when($dias === 'recientes', fn ($q) => $q->latest('created_at'))
             ->latest('fecha')->latest('id')
             ->paginate(10)->withQueryString();
 
