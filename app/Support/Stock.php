@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\Sistema;
 use App\Models\Deposito;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
@@ -123,13 +124,14 @@ final class Stock
         $depositos = Deposito::query()->pluck('nombre', 'id');
         $totales = self::totales();
         $faltan = [];
+        $unidad = Sistema::actual()?->unidadDeConteo() ?? 'cajones';
 
         foreach ($necesario as $clave => $cajones) {
             $hay = $totales[$clave] ?? 0;
 
             if ($hay < $cajones) {
                 [$productoId, $depositoId] = explode('-', $clave);
-                $faltan[] = "{$codigos[$productoId]} en {$depositos[$depositoId]}: hay {$hay} cajones y se necesitan {$cajones}.";
+                $faltan[] = "{$codigos[$productoId]} en {$depositos[$depositoId]}: hay {$hay} {$unidad} y se necesitan {$cajones}.";
             }
         }
 
