@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Feature\Avicola\CreaAvicola;
 use Tests\TestCase;
 
 /**
@@ -13,7 +14,7 @@ use Tests\TestCase;
  */
 class HttpsDetrasDelProxyTest extends TestCase
 {
-    use RefreshDatabase;
+    use CreaAvicola, RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -57,6 +58,29 @@ class HttpsDetrasDelProxyTest extends TestCase
 
         $response->assertStatus(409);
         $this->assertStringStartsWith('https://', $response->headers->get('X-Inertia-Location'));
+    }
+
+    public function test_un_formulario_con_errores_vuelve_a_la_pantalla_con_https()
+    {
+        $admin = $this->admin();
+
+        // Sin Referer, back() usa la última URL guardada en la sesión: tiene que ser https.
+        $this->actingAs($admin)->get('http://takmago.test/avicola/configuracion/clientes')->assertOk();
+        $response = $this->actingAs($admin)->post('http://takmago.test/avicola/configuracion/clientes', []);
+
+        $response->assertSessionHasErrors('nombre');
+        $this->assertSame('https://takmago.test/avicola/configuracion/clientes', $response->headers->get('Location'));
+    }
+
+    public function test_un_formulario_guardado_vuelve_a_la_pantalla_con_https()
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->get('http://takmago.test/avicola/configuracion/clientes')->assertOk();
+        $response = $this->actingAs($admin)->post('http://takmago.test/avicola/configuracion/clientes', ['nombre' => 'Coto', 'localidad' => 'Morón', 'lat' => -34.65, 'lng' => -58.62]);
+
+        $response->assertSessionHasNoErrors();
+        $this->assertSame('https://takmago.test/avicola/configuracion/clientes', $response->headers->get('Location'));
     }
 
     public function test_con_app_url_http_no_se_toca_el_esquema()
