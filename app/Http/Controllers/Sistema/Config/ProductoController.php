@@ -46,7 +46,7 @@ class ProductoController extends Controller
     /** @return array<string, mixed> */
     private function validar(Request $request, ?Producto $producto = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'codigo' => ['required', 'string', 'max:10', $this->unico('productos', 'codigo', $producto?->id)],
             'nombre' => ['required', 'string', 'max:100'],
             'descripcion' => ['nullable', 'string', 'max:255'],
@@ -57,5 +57,9 @@ class ProductoController extends Controller
             'orden' => ['nullable', 'integer', 'min:0', 'max:999'],
             'activo' => ['boolean'],
         ]);
+        // El formulario de alta manda el orden vacío y la columna no acepta null.
+        $data['orden'] ??= $producto->orden ?? 0;
+
+        return $data;
     }
 }

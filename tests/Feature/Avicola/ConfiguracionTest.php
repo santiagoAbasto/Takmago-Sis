@@ -22,7 +22,7 @@ class ConfiguracionTest extends TestCase
     public static function secciones(): array
     {
         return [
-            'productos' => ['productos', Producto::class, ['codigo' => 'C9', 'nombre' => 'Color 9', 'categoria' => 'color', 'cajones_por_pallet' => 20], ['nombre' => 'Color nueve']],
+            'productos' => ['productos', Producto::class, ['codigo' => 'C9', 'nombre' => 'Color 9', 'categoria' => 'color', 'cajones_por_pallet' => 20, 'orden' => null], ['nombre' => 'Color nueve']],
             'clientes' => ['clientes', Cliente::class, ['nombre' => 'Día %', 'localidad' => 'Morón', 'lat' => -34.65, 'lng' => -58.62], ['nombre' => 'Día Morón']],
             'depositos' => ['depositos', Deposito::class, ['nombre' => 'La Taba', 'tipo' => 'productivo'], ['nombre' => 'La Taba 2']],
             'insumos' => ['insumos', Insumo::class, ['codigo' => 'E1', 'nombre' => 'Estuche x6', 'categoria' => 'Cajas y estuches', 'unidad' => 'unidades'], ['nombre' => 'Estuche x12']],

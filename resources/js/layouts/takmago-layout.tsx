@@ -13,7 +13,6 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCurrentUrl } from '@/hooks/use-current-url';
-import { useFlashToast } from '@/hooks/use-flash-toast';
 import { cn } from '@/lib/utils';
 import { logout, sistemas } from '@/routes';
 import { useSistema } from '@/lib/sistema';
@@ -126,8 +125,6 @@ function Marco({
     sistemas?: boolean;
     children: ReactNode;
 }) {
-    useFlashToast();
-
     return (
         <div className="min-h-screen bg-fondo text-tinta">
             {/* En el Figma el borde inferior va por dentro de la barra: el alto total es 100 (o 76). */}
