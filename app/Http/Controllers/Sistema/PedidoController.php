@@ -50,7 +50,8 @@ class PedidoController extends Controller
 
         $pedidos = (clone $filtrado)
             ->with(['cliente:id,nombre,tipo', 'vendedor:id,name', 'items:id,pedido_id,producto_id,cajones'])
-            ->latest('fecha')->latest('id')
+            // Por número de pedido, el más nuevo arriba.
+            ->latest('id')
             ->paginate(10)->withQueryString();
 
         $totales = PedidoItem::query()
@@ -145,7 +146,6 @@ class PedidoController extends Controller
             'items.*.producto_id' => ['required', $this->activo('productos', ...$items->pluck('producto_id'))],
             'items.*.deposito_id' => ['required', $this->activo('depositos', ...$items->pluck('deposito_id'))],
             'items.*.cajones' => ['required', 'integer', 'min:1', 'max:100000'],
-            'items.*.vencimiento' => ['nullable', 'date'],
         ], [
             'items.required' => 'Agregá al menos un producto.',
             'items.*.cajones.min' => 'La cantidad tiene que ser mayor a cero.',
@@ -187,6 +187,8 @@ class PedidoController extends Controller
             // Disponible = en depósito − reservado por otros pedidos que todavía no salieron.
             'disponibles' => $totales->keys()->merge($reservado->keys())->unique()
                 ->mapWithKeys(fn ($k) => [$k => ($totales[$k] ?? 0) - ($reservado[$k] ?? 0)]),
+            // Vencimiento del lote que le toca a este pedido en cada "producto-deposito" (Avícola).
+            'vencimientos' => Stock::vencimientos($pedido),
         ]);
     }
 }

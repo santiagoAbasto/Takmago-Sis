@@ -210,7 +210,7 @@ class HojaRutaController extends Controller
             return back();
         }
 
-        $this->toast('Hoja de ruta despachada: los pedidos salieron del stock.');
+        $this->toast('Hoja de ruta finalizada: los pedidos salieron del stock.');
 
         return back();
     }

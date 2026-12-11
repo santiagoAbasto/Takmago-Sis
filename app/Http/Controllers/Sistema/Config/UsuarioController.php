@@ -18,9 +18,11 @@ class UsuarioController extends Controller
     public function index(): Response
     {
         return Inertia::render('sistema/config/usuarios', [
-            'usuarios' => User::query()->with(['role:id,nombre', 'deposito:id,nombre'])->orderByDesc('activo')->orderBy('name')
+            // Cada sistema muestra su gente: usuarios con un rol de este sistema o de todos (o sin rol).
+            'usuarios' => User::query()->where(fn ($q) => $q->whereNull('role_id')->orWhereHas('role', fn ($r) => $r->visiblesEn($this->sistema())))
+                ->with(['role:id,nombre', 'deposito:id,nombre'])->orderByDesc('activo')->orderBy('name')
                 ->get(['id', 'name', 'email', 'role_id', 'deposito_id', 'turno', 'activo', 'ultimo_acceso_at']),
-            'roles' => Role::query()->orderBy('id')->get(['id', 'nombre']),
+            'roles' => Role::query()->visiblesEn($this->sistema())->orderBy('id')->get(['id', 'nombre']),
             'depositos' => $this->sistema()->multiDeposito() ? $this->depositos() : [],
         ]);
     }
@@ -71,7 +73,7 @@ class UsuarioController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($usuario)],
             'password' => [$usuario ? 'nullable' : 'required', Password::defaults()],
-            'role_id' => ['required', Rule::exists('roles', 'id')],
+            'role_id' => ['required', Rule::exists('roles', 'id')->where(fn ($q) => $q->whereNull('sistema')->orWhere('sistema', $this->sistema()->value))],
             // El depósito de un usuario es de Avícola; con un solo depósito no se pide ni se toca.
             'deposito_id' => $this->sistema()->multiDeposito() ? ['nullable', $this->activo('depositos', $usuario?->deposito_id)] : ['exclude'],
             'turno' => ['nullable', Rule::in(array_keys(Sistema::todosLosTurnos()))],

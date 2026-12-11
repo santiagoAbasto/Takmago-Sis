@@ -54,16 +54,21 @@ class DatabaseSeeder extends Seeder
         };
         $chofer = [...$todo('ninguno'), 'hoja_ruta' => 'editar'];
 
-        $roles = collect([
-            'Administrador' => [$en($todo('editar')), false],
-            'Encargado' => [$en([...$todo('editar'), 'usuarios' => 'ver', 'roles' => 'ninguno']), false],
-            'Vendedor' => [$en([...$todo('ninguno'), 'dashboard' => 'ver', 'pedidos' => 'editar', 'hoja_ruta' => 'editar', 'stock' => 'ver', 'reporte' => 'ver', 'clientes' => 'editar', 'productos' => 'ver']), false],
-            'Operario' => [$en([...$todo('ninguno'), 'produccion' => 'editar', 'ingreso_insumos' => 'editar', 'stock' => 'ver']), false],
-            'Jefe de depósito' => [$en([...$todo('ver'), 'produccion' => 'editar', 'ingreso_insumos' => 'editar', 'stock' => 'editar', 'hoja_ruta' => 'editar', 'usuarios' => 'ninguno', 'roles' => 'ninguno']), false],
-            // Cada chofer maneja para un sistema: así cada uno ve solo sus choferes al asignar pedidos.
-            'Chofer' => [$en($chofer, Sistema::Avicola), true],
-            'Chofer Recyclamen' => [$en($chofer, Sistema::Recyclamen), true],
-        ])->map(fn ($r, $nombre) => Role::create(['nombre' => $nombre, 'permisos' => $r[0], 'es_chofer' => $r[1]]));
+        // Cada rol es de un sistema y no se mezclan (el Administrador, de todos): el de Recyclamen lleva el nombre del sistema.
+        $porSistema = [
+            'Encargado' => [[...$todo('editar'), 'usuarios' => 'ver', 'roles' => 'ninguno'], false],
+            'Vendedor' => [[...$todo('ninguno'), 'dashboard' => 'ver', 'pedidos' => 'editar', 'hoja_ruta' => 'editar', 'stock' => 'ver', 'reporte' => 'ver', 'clientes' => 'editar', 'productos' => 'ver'], false],
+            'Operario' => [[...$todo('ninguno'), 'produccion' => 'editar', 'ingreso_insumos' => 'editar', 'stock' => 'ver'], false],
+            'Jefe de depósito' => [[...$todo('ver'), 'produccion' => 'editar', 'ingreso_insumos' => 'editar', 'stock' => 'editar', 'hoja_ruta' => 'editar', 'usuarios' => 'ninguno', 'roles' => 'ninguno'], false],
+            'Chofer' => [$chofer, true],
+        ];
+        $roles = collect(['Administrador' => Role::create(['nombre' => 'Administrador', 'permisos' => $en($todo('editar'))])]);
+        foreach (Sistema::cases() as $sistema) {
+            foreach ($porSistema as $nombre => [$plano, $esChofer]) {
+                $nombre .= $sistema === Sistema::Avicola ? '' : ' '.$sistema->nombre();
+                $roles[$nombre] = Role::create(['nombre' => $nombre, 'sistema' => $sistema, 'permisos' => $en($plano, $sistema), 'es_chofer' => $esChofer]);
+            }
+        }
 
         Sistema::Avicola->usar(fn () => $this->avicola($roles, $hoy));
         Sistema::Recyclamen->usar(fn () => $this->recyclamen($roles, $hoy));
@@ -198,14 +203,15 @@ class DatabaseSeeder extends Seeder
     {
         $deposito = Deposito::create(['nombre' => 'Depósito Recyclamen', 'tipo' => 'productivo', 'direccion' => 'Ruta 5 km 108', 'localidad' => 'Mercedes', 'lat' => -34.6515, 'lng' => -59.4307]);
 
-        // Los operarios, vendedores y el administrador de Avícola también trabajan en Recyclamen (roles con acceso a los dos).
+        // El administrador trabaja en los dos sistemas; el resto del personal es de Recyclamen (los roles no se mezclan).
         $admin = User::where('email', 'martin@takmago.com.ar')->firstOrFail();
-        $vendedores = User::whereIn('email', ['lucia@takmago.com.ar', 'pablo@takmago.com.ar', 'andrea@takmago.com.ar'])->get();
-        $operarios = User::where('role_id', $roles['Operario']->id)->where('activo', true)->get();
-        $choferes = collect(['Darío Suárez', 'Marcos Ledesma', 'Fabián Ríos'])->map(fn ($n) => User::create([
+        $personal = fn (array $nombres, string $rol) => collect($nombres)->map(fn ($n) => User::create([
             'name' => $n, 'email' => strtolower(Str::before(Str::ascii($n), ' ')).'.recyclamen@takmago.com.ar', 'password' => 'password',
-            'email_verified_at' => now(), 'role_id' => $roles['Chofer Recyclamen']->id, 'ultimo_acceso_at' => now()->subMinutes(mt_rand(5, 600)),
+            'email_verified_at' => now(), 'role_id' => $roles[$rol]->id, 'deposito_id' => $deposito->id, 'ultimo_acceso_at' => now()->subMinutes(mt_rand(5, 600)),
         ]));
+        $vendedores = $personal(['Valeria Paz', 'Hernán Gil'], 'Vendedor Recyclamen');
+        $operarios = $personal(['Nicolás Ferreyra', 'Gustavo Medina'], 'Operario Recyclamen');
+        $choferes = $personal(['Darío Suárez', 'Marcos Ledesma', 'Fabián Ríos'], 'Chofer Recyclamen');
 
         $colores = ['violeta' => 'Violeta', 'verde' => 'Verde', 'rosa' => 'Rosa', 'natural' => 'Natural'];
         $productos = collect();

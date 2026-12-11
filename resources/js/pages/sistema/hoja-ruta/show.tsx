@@ -666,23 +666,6 @@ export default function HojaRutaShow({
         ids.splice(hasta, 0, ...ids.splice(desde, 1));
         actualizar({ orden: ids });
     };
-    const whatsapp = () => {
-        const lineas = [
-            `*Hoja de ruta HR-${String(hoja.id).padStart(4, '0')}* · ${fecha(hoja.fecha)}`,
-            `Salida: ${deposito.nombre}${direccionDeposito ? ` (${direccionDeposito})` : ''}`,
-            ...hoja.pedidos.map(
-                (p, i) =>
-                    `${i + 1}. ${p.cliente.nombre} — ${[p.cliente.direccion, p.cliente.localidad].filter(Boolean).join(', ')} · ${horario(p.cliente.horario_desde, p.cliente.horario_hasta)} · ${numeroPedido(p.id)}: ${cargaDe(p)}`,
-            ),
-            `Recorrido: ${googleMaps(hoja)}`,
-        ];
-        window.open(
-            `https://wa.me/?text=${encodeURIComponent(lineas.join('\n'))}`,
-            '_blank',
-            'noopener',
-        );
-    };
-
     return (
         <>
             <Head
@@ -723,13 +706,6 @@ export default function HojaRutaShow({
                         >
                             Imprimir hoja de ruta
                         </Boton>
-                        <Boton
-                            variante="secundario"
-                            icono="whatsapp"
-                            onClick={whatsapp}
-                        >
-                            Enviar por WhatsApp
-                        </Boton>
                         {editable && (
                             <Boton
                                 icono="camion"
@@ -745,7 +721,7 @@ export default function HojaRutaShow({
                                 }
                             >
                                 {despachada
-                                    ? 'Despachada'
+                                    ? 'Finalizada'
                                     : 'Confirmar y despachar'}
                             </Boton>
                         )}
@@ -799,7 +775,7 @@ export default function HojaRutaShow({
                         </h2>
                         <p className="mt-1 text-[14px] leading-[18px] text-tinta-2">
                             {editable && !despachada
-                                ? 'Arrastrá las paradas para cambiar el orden. La ruta y los horarios se recalculan solos.'
+                                ? 'Arrastrá las paradas o usá las flechas para cambiar el orden. La ruta y los horarios se recalculan solos.'
                                 : 'Paradas en el orden en que se entregan.'}
                         </p>
                         <ol className="mt-2">
@@ -870,7 +846,7 @@ export default function HojaRutaShow({
                                         </p>
                                     </Parada>
                                     {editable && !despachada && (
-                                        <span className="flex flex-col opacity-0 group-hover:opacity-100 focus-within:opacity-100 print:hidden">
+                                        <span className="flex flex-col print:hidden">
                                             <button
                                                 type="button"
                                                 aria-label="Subir parada"

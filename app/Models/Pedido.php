@@ -122,7 +122,7 @@ class Pedido extends Model
     }
 
     /**
-     * Rehace las salidas de stock del pedido según su estado actual.
+     * Rehace las salidas de stock del pedido según su estado actual y le pone a cada producto su vencimiento.
      * Cuando recién sale del depósito tiene que haber stock: nunca queda en negativo.
      * Si ya había salido (tiene salidas registradas), esos cajones ya estaban descontados y no se vuelven a pedir.
      * Se llama dentro de una transacción.
@@ -131,6 +131,14 @@ class Pedido extends Model
     {
         $yaHabiaSalido = $this->movimientos()->exists();
         $this->movimientos()->delete();
+
+        // El vencimiento sale del lote que le toca (ver Stock::vencimientos); lo que ya salió conserva el suyo.
+        if (! $yaHabiaSalido) {
+            $vence = Stock::vencimientos($this);
+            foreach ($this->items()->get() as $item) {
+                $item->update(['vencimiento' => $vence[$item->producto_id.'-'.$item->deposito_id] ?? null]);
+            }
+        }
 
         if (! in_array($this->estado, self::DESCUENTAN, true)) {
             return;

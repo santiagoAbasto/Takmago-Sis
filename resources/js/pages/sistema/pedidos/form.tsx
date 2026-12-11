@@ -79,6 +79,8 @@ type Props = {
     /** Estados a los que puede pasar el pedido guardado (incluido el actual). */
     transiciones: Record<string, string[]>;
     disponibles: Record<string, number>;
+    /** Vencimiento del lote que le toca a este pedido, por "producto-deposito" (Avícola). */
+    vencimientos: Record<string, string>;
 };
 
 const CAMPO =
@@ -119,7 +121,7 @@ function Formulario(props: Props) {
     const { pedido, productos, depositos } = props;
     const { auth } = usePage().props;
     const sistema = useSistema();
-    // Avícola elige depósito y vencimiento por producto y cuenta en cajones; Recyclamen sale de un solo
+    // Avícola elige depósito por producto (el vencimiento sale del lote que le toca) y cuenta en cajones; Recyclamen sale de un solo
     // depósito y se carga en pallets, paquetes o unidades (los tres campos se completan entre sí).
     const varios = sistema.multiDeposito;
     const [bultos, unidadesTxt] = [
@@ -536,36 +538,25 @@ function Formulario(props: Props) {
                                                     </span>
                                                 </Td>
                                                 <Td className="pr-4">
-                                                    <label className="relative inline-flex h-[30px] items-center gap-1.5 rounded-md border border-linea bg-white pr-2 pl-2.5 text-[12px] leading-4 font-medium whitespace-nowrap text-[#b8751a] focus-within:border-verde">
-                                                        {it.vencimiento
-                                                            ? `Vence ${fecha(it.vencimiento)}`
-                                                            : 'Sin vencimiento'}
-                                                        <Icono
-                                                            nombre="chevron-abajo"
-                                                            size={14}
-                                                        />
-                                                        <input
-                                                            aria-label="Vencimiento"
-                                                            type="date"
-                                                            disabled={fijos}
-                                                            value={
-                                                                it.vencimiento ??
-                                                                ''
-                                                            }
-                                                            onChange={(e) =>
-                                                                cambiarItem(i, {
-                                                                    vencimiento:
-                                                                        e.target
-                                                                            .value ||
-                                                                        null,
-                                                                })
-                                                            }
-                                                            className={cn(
-                                                                'absolute inset-0 cursor-pointer opacity-0 disabled:cursor-default',
-                                                                FECHA_NATIVA,
-                                                            )}
-                                                        />
-                                                    </label>
+                                                    {/* Lo que ya salió conserva el vencimiento con el que salió; lo demás, el del lote que le toca. */}
+                                                    {(() => {
+                                                        const vence = salio
+                                                            ? it.vencimiento
+                                                            : props
+                                                                  .vencimientos[
+                                                                  `${it.producto_id}-${it.deposito_id}`
+                                                              ];
+
+                                                        return (
+                                                            <span className="inline-flex h-[30px] items-center text-[12px] leading-4 font-medium whitespace-nowrap text-[#b8751a]">
+                                                                {vence
+                                                                    ? `Vence ${fecha(vence)}`
+                                                                    : it.producto_id
+                                                                      ? 'Sin stock'
+                                                                      : '—'}
+                                                            </span>
+                                                        );
+                                                    })()}
                                                 </Td>
                                                 <Td className="pr-4">
                                                     <label className="relative flex h-8 w-full max-w-[170px] items-center rounded-lg border border-linea bg-white pr-8 pl-3 text-[13px] leading-[18px] font-medium focus-within:border-verde">

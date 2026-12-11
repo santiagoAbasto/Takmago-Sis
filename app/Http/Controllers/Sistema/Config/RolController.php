@@ -16,7 +16,7 @@ class RolController extends Controller
     {
         return Inertia::render('sistema/config/roles', [
             // Cada rol con sus permisos en este sistema (más Usuarios y Roles, que valen para todos).
-            'roles' => Role::query()->withCount('users')->orderBy('id')->get()
+            'roles' => Role::query()->visiblesEn($this->sistema())->withCount('users')->orderBy('id')->get()
                 ->map(fn (Role $r) => [...$r->only(['id', 'nombre', 'es_chofer', 'users_count']), 'permisos' => $r->permisosEn($this->sistema())]),
             'secciones' => $this->sistema()->secciones(),
         ]);
@@ -24,7 +24,8 @@ class RolController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        Role::create($this->validar($request) + ['permisos' => Role::todo('ninguno')]);
+        // El rol nuevo es del sistema en el que se crea.
+        Role::create($this->validar($request) + ['permisos' => Role::todo('ninguno'), 'sistema' => $this->sistema()]);
         $this->toast('Rol creado.');
 
         return back();
@@ -32,6 +33,7 @@ class RolController extends Controller
 
     public function update(Request $request, Role $rol): RedirectResponse
     {
+        $this->delSistemaActual($rol);
         $data = $this->validar($request, $rol);
         $this->sinPerderAdmin(fn () => $rol->update($data));
 
@@ -40,6 +42,8 @@ class RolController extends Controller
 
     public function destroy(Role $rol): RedirectResponse
     {
+        $this->delSistemaActual($rol);
+
         if ($rol->users()->exists()) {
             $this->toast('El rol tiene usuarios: asignales otro rol antes de borrarlo.', 'error');
         } else {
@@ -48,6 +52,12 @@ class RolController extends Controller
         }
 
         return back();
+    }
+
+    /** Un rol de otro sistema no se toca desde acá. */
+    private function delSistemaActual(Role $rol): void
+    {
+        abort_if($rol->sistema && $rol->sistema !== $this->sistema(), 404);
     }
 
     /** @return array<string, mixed> */

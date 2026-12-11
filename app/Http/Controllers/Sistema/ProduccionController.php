@@ -133,7 +133,14 @@ class ProduccionController extends Controller
             'cajones' => ['nullable', 'integer', 'min:0', 'max:100000'],
             // Unidades sueltas (Recyclamen, que cuenta en unidades).
             'unidades' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            // Pallets de tamaño fijo, por cantidad de unidades: { "3500": 2, "4000": 1 } (Recyclamen).
+            'pallets_de' => ['nullable', 'array:'.implode(',', $this->sistema()->palletsDeUnidades())],
+            'pallets_de.*' => ['nullable', 'integer', 'min:0', 'max:1000'],
         ], ['deposito_id.required' => 'Elegí el depósito.', 'producto_id.required' => 'Elegí el producto.']);
+
+        foreach ($data['pallets_de'] ?? [] as $tamano => $cantidad) {
+            $data['unidades'] = (int) ($data['unidades'] ?? 0) + (int) $tamano * (int) $cantidad;
+        }
 
         // Todo se suma en la unidad de conteo: 2 pallets + 8 cajones = 2 × cajones por pallet + 8;
         // en Recyclamen, 3 paquetes + 40 unidades = 3 × 125 + 40.
