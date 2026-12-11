@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureActivo;
 use App\Http\Middleware\EnsurePermiso;
 use App\Http\Middleware\EnsureSistema;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\HttpsDetrasDelProxy;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -18,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(HttpsDetrasDelProxy::class);
+
         $middleware->encryptCookies(except: ['sidebar_state']);
 
         $middleware->alias(['permiso' => EnsurePermiso::class, 'sistema' => EnsureSistema::class]);
