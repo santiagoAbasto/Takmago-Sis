@@ -4,24 +4,38 @@ namespace App\Models;
 
 use App\Enums\Sistema;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property int $id
  * @property string $nombre
+ * @property Sistema|null $sistema sistema del rol; null: todos (Administrador). Los roles de un sistema no se ven ni entran en otro.
  * @property array<string, mixed> $permisos { usuarios, roles, avicola: { seccion: nivel }, recyclamen: {...} }
  * @property bool $es_chofer
  * @property int|null $users_count
  */
-#[Fillable(['nombre', 'permisos', 'es_chofer'])]
+#[Fillable(['nombre', 'sistema', 'permisos', 'es_chofer'])]
 class Role extends Model
 {
     public const NIVELES = ['editar', 'ver', 'ninguno'];
 
     protected function casts(): array
     {
-        return ['permisos' => 'array', 'es_chofer' => 'boolean'];
+        return ['permisos' => 'array', 'es_chofer' => 'boolean', 'sistema' => Sistema::class];
+    }
+
+    /**
+     * Roles que se ven y se asignan en un sistema: los suyos y los de todos.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function visiblesEn(Builder $query, Sistema $sistema): void
+    {
+        $query->where(fn ($q) => $q->whereNull('sistema')->orWhere('sistema', $sistema->value));
     }
 
     /** @return HasMany<User, $this> */
@@ -36,11 +50,16 @@ class Role extends Model
      */
     public function nivel(string $seccion, ?Sistema $sistema = null): string
     {
+        $sistema ??= Sistema::actual();
+
+        // Un rol de un sistema no entra a los otros, ni siquiera a sus Usuarios y Roles.
+        if ($this->sistema && $sistema && $this->sistema !== $sistema) {
+            return 'ninguno';
+        }
+
         if (isset(Sistema::GLOBALES[$seccion])) {
             return $this->permisos[$seccion] ?? 'ninguno';
         }
-
-        $sistema ??= Sistema::actual();
 
         if (! $sistema || ! isset($sistema->secciones()[$seccion])) {
             return 'ninguno';

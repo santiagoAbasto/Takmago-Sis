@@ -36,6 +36,8 @@ type Lote = {
     producto_id: number;
     deposito_id: number;
     fecha: string;
+    /** Fecha de producción + 4 días (Avícola). */
+    vence: string | null;
     cajones: number;
 };
 type Ultimo = {
@@ -74,6 +76,24 @@ const CAMPO =
 
 function cortaFecha(valor: string) {
     return fecha(valor).slice(0, 5);
+}
+
+/**
+ * Cada lote arma sus propios pallets (no se mezclan fechas): el desglose suma el de cada lote,
+ * así la fila coincide con lo que se ve al desplegarla.
+ */
+function enPallets(lotes: Lote[], porPallet: number | null) {
+    return lotes.reduce(
+        (acc, l) => {
+            const d = desglose(l.cajones, porPallet);
+
+            return {
+                pallets: acc.pallets + d.pallets,
+                cajones: acc.cajones + d.cajones,
+            };
+        },
+        { pallets: 0, cajones: 0 },
+    );
 }
 
 function diasTexto(dias: number) {
@@ -138,14 +158,15 @@ export default function StockIndex({
             // Lotes del mismo día en distintos depósitos se muestran juntos.
             const porFecha = [
                 ...propios.reduce(
-                    (m, l) => m.set(l.fecha, (m.get(l.fecha) ?? 0) + l.cajones),
-                    new Map<string, number>(),
+                    (m, l) => m.set(l.fecha, [...(m.get(l.fecha) ?? []), l]),
+                    new Map<string, Lote[]>(),
                 ),
             ];
 
             return {
                 p,
                 total,
+                d: enPallets(propios, p.cajones_por_pallet),
                 masViejo,
                 vence:
                     sistema.vencimientos &&
@@ -181,15 +202,11 @@ export default function StockIndex({
         });
 
     const totales = filas.reduce(
-        (acc, f) => {
-            const d = desglose(f.total, f.p.cajones_por_pallet);
-
-            return {
-                pallets: acc.pallets + d.pallets,
-                cajones: acc.cajones + d.cajones,
-                total: acc.total + f.total,
-            };
-        },
+        (acc, f) => ({
+            pallets: acc.pallets + f.d.pallets,
+            cajones: acc.cajones + f.d.cajones,
+            total: acc.total + f.total,
+        }),
         { pallets: 0, cajones: 0, total: 0 },
     );
     const partesTotales = totalEnPartes(
@@ -375,12 +392,12 @@ export default function StockIndex({
                             ({
                                 p,
                                 total,
+                                d,
                                 masViejo,
                                 vence,
                                 porFecha,
                                 depositos,
                             }) => {
-                                const d = desglose(total, p.cajones_por_pallet);
                                 const partes = partir(sistema, total, p);
                                 const u = ultimoDe.get(p.id);
                                 const abierto = abiertos.includes(p.id);
@@ -745,128 +762,134 @@ export default function StockIndex({
                                                         className="pl-4 text-left text-[11px] leading-[normal] font-semibold tracking-[0.04em] text-tinta-3 uppercase"
                                                         colSpan={2}
                                                     >
-                                                        Días en stock
+                                                        Días en stock · Vence
                                                     </th>
                                                 </tr>
-                                                {porFecha.map(
-                                                    ([f, cajones]) => {
-                                                        const dias =
-                                                            diasDesde(f);
-                                                        const rojo =
-                                                            cajones > 0 &&
-                                                            dias > DIAS_VENCE;
-                                                        const dl = desglose(
-                                                            cajones,
-                                                            p.cajones_por_pallet,
+                                                {porFecha.map(([f, delDia]) => {
+                                                    const cajones =
+                                                        delDia.reduce(
+                                                            (s, l) =>
+                                                                s + l.cajones,
+                                                            0,
                                                         );
+                                                    const vence =
+                                                        delDia[0].vence;
+                                                    const dias = diasDesde(f);
+                                                    const rojo =
+                                                        cajones > 0 &&
+                                                        dias > DIAS_VENCE;
+                                                    const dl = enPallets(
+                                                        delDia,
+                                                        p.cajones_por_pallet,
+                                                    );
 
-                                                        return (
-                                                            <tr
-                                                                key={f}
+                                                    return (
+                                                        <tr
+                                                            key={f}
+                                                            className={cn(
+                                                                'h-[52px] border-b border-linea-suave',
+                                                                rojo
+                                                                    ? 'bg-red-100'
+                                                                    : 'bg-gris',
+                                                            )}
+                                                        >
+                                                            <td className="pl-[100px]">
+                                                                <span className="flex items-center gap-2.5">
+                                                                    <Icono
+                                                                        nombre="calendario"
+                                                                        size={
+                                                                            14
+                                                                        }
+                                                                        className={
+                                                                            rojo
+                                                                                ? 'text-red-700'
+                                                                                : 'text-grafito'
+                                                                        }
+                                                                    />
+                                                                    <span
+                                                                        className={cn(
+                                                                            'text-[14px] leading-[normal] font-semibold',
+                                                                            rojo
+                                                                                ? 'text-red-700'
+                                                                                : 'text-tinta',
+                                                                        )}
+                                                                    >
+                                                                        {fecha(
+                                                                            f,
+                                                                        )}
+                                                                    </span>
+                                                                    <span className="text-[12px] leading-[normal] text-tinta-2">
+                                                                        {dias ===
+                                                                        0
+                                                                            ? 'Hoy'
+                                                                            : diaSemana(
+                                                                                  f,
+                                                                              )}
+                                                                    </span>
+                                                                </span>
+                                                            </td>
+                                                            <td
                                                                 className={cn(
-                                                                    'h-[52px] border-b border-linea-suave',
-                                                                    rojo
-                                                                        ? 'bg-red-100'
-                                                                        : 'bg-gris',
+                                                                    NUM,
+                                                                    'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
                                                                 )}
                                                             >
-                                                                <td className="pl-[100px]">
-                                                                    <span className="flex items-center gap-2.5">
-                                                                        <Icono
-                                                                            nombre="calendario"
-                                                                            size={
-                                                                                14
-                                                                            }
-                                                                            className={
-                                                                                rojo
-                                                                                    ? 'text-red-700'
-                                                                                    : 'text-grafito'
-                                                                            }
-                                                                        />
-                                                                        <span
-                                                                            className={cn(
-                                                                                'text-[14px] leading-[normal] font-semibold',
-                                                                                rojo
-                                                                                    ? 'text-red-700'
-                                                                                    : 'text-tinta',
-                                                                            )}
-                                                                        >
-                                                                            {fecha(
-                                                                                f,
-                                                                            )}
-                                                                        </span>
-                                                                        <span className="text-[12px] leading-[normal] text-tinta-2">
-                                                                            {dias ===
-                                                                            0
-                                                                                ? 'Hoy'
-                                                                                : diaSemana(
-                                                                                      f,
-                                                                                  )}
-                                                                        </span>
+                                                                {fmt(
+                                                                    dl.pallets,
+                                                                )}
+                                                            </td>
+                                                            <td
+                                                                className={cn(
+                                                                    NUM,
+                                                                    'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
+                                                                )}
+                                                            >
+                                                                {fmt(
+                                                                    dl.cajones,
+                                                                )}
+                                                            </td>
+                                                            <td
+                                                                className={cn(
+                                                                    NUM,
+                                                                    'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
+                                                                )}
+                                                            >
+                                                                {fmt(cajones)}
+                                                            </td>
+                                                            <td
+                                                                className="pl-4 text-[14px]"
+                                                                colSpan={2}
+                                                            >
+                                                                {rojo ? (
+                                                                    <span className="inline-flex h-[23px] items-center rounded-full bg-red-100 px-2.5 text-[12px] font-semibold text-red-700">
+                                                                        {diasTexto(
+                                                                            dias,
+                                                                        )}{' '}
+                                                                        ·
+                                                                        {vence
+                                                                            ? ` venció el ${cortaFecha(vence)}`
+                                                                            : ' por vencer'}
                                                                     </span>
-                                                                </td>
-                                                                <td
-                                                                    className={cn(
-                                                                        NUM,
-                                                                        'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
-                                                                    )}
-                                                                >
-                                                                    {fmt(
-                                                                        dl.pallets,
-                                                                    )}
-                                                                </td>
-                                                                <td
-                                                                    className={cn(
-                                                                        NUM,
-                                                                        'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
-                                                                    )}
-                                                                >
-                                                                    {fmt(
-                                                                        dl.cajones,
-                                                                    )}
-                                                                </td>
-                                                                <td
-                                                                    className={cn(
-                                                                        NUM,
-                                                                        'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
-                                                                    )}
-                                                                >
-                                                                    {fmt(
-                                                                        cajones,
-                                                                    )}
-                                                                </td>
-                                                                <td
-                                                                    className="pl-4 text-[14px]"
-                                                                    colSpan={2}
-                                                                >
-                                                                    {rojo ? (
-                                                                        <span className="inline-flex h-[23px] items-center rounded-full bg-red-100 px-2.5 text-[12px] font-semibold text-red-700">
-                                                                            {diasTexto(
-                                                                                dias,
-                                                                            )}{' '}
-                                                                            ·
-                                                                            por
-                                                                            vencer
-                                                                        </span>
-                                                                    ) : cajones <
-                                                                      0 ? (
-                                                                        <span className="text-[12px] font-semibold text-red-700">
-                                                                            Falta
-                                                                            cargar
-                                                                            producción
-                                                                        </span>
-                                                                    ) : (
-                                                                        <span className="text-tinta-2">
-                                                                            {diasTexto(
-                                                                                dias,
-                                                                            )}
-                                                                        </span>
-                                                                    )}
-                                                                </td>
-                                                            </tr>
-                                                        );
-                                                    },
-                                                )}
+                                                                ) : cajones <
+                                                                  0 ? (
+                                                                    <span className="text-[12px] font-semibold text-red-700">
+                                                                        Falta
+                                                                        cargar
+                                                                        producción
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="text-tinta-2">
+                                                                        {diasTexto(
+                                                                            dias,
+                                                                        )}
+                                                                        {vence &&
+                                                                            ` · vence el ${cortaFecha(vence)}`}
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
                                                 {!porFecha.length && (
                                                     <tr className="bg-gris">
                                                         <td

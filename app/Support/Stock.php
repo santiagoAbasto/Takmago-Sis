@@ -22,10 +22,14 @@ final class Stock
     /**
      * Lotes con saldo distinto de cero.
      *
-     * @return Collection<int, array{producto_id: int, deposito_id: int, fecha: string, cajones: int}>
+     * @return Collection<int, array{producto_id: int, deposito_id: int, fecha: string, vence: string|null, cajones: int}>
      */
     public static function lotes(?int $depositoId = null): Collection
     {
+        $vence = fn (string $fecha) => Sistema::actual()?->vencimientos()
+            ? Carbon::parse($fecha)->addDays(Sistema::DIAS_VENCIMIENTO)->toDateString()
+            : null;
+
         $base = fn () => StockMovimiento::query()
             ->when($depositoId, fn ($q) => $q->where('deposito_id', $depositoId));
 
@@ -54,10 +58,12 @@ final class Stock
                 $resta = max(0, -$saldo);
 
                 if ($saldo > 0) {
+                    $fecha = Carbon::parse($entrada->fecha_produccion)->toDateString();
                     $lotes->push([
                         'producto_id' => $productoId,
                         'deposito_id' => $depositoIdLote,
-                        'fecha' => Carbon::parse($entrada->fecha_produccion)->toDateString(),
+                        'fecha' => $fecha,
+                        'vence' => $vence($fecha),
                         'cajones' => $saldo,
                     ]);
                 }
@@ -65,7 +71,7 @@ final class Stock
 
             // Se despachó más de lo registrado: queda en negativo hasta que se cargue la producción.
             if ($resta > 0) {
-                $lotes->push(['producto_id' => $productoId, 'deposito_id' => $depositoIdLote, 'fecha' => $hoy, 'cajones' => -$resta]);
+                $lotes->push(['producto_id' => $productoId, 'deposito_id' => $depositoIdLote, 'fecha' => $hoy, 'vence' => null, 'cajones' => -$resta]);
             }
         }
 
@@ -74,19 +80,58 @@ final class Stock
 
     /**
      * Cajones reservados por pedidos que todavía no salieron, por "producto-deposito".
+     * Con $antesDe, solo los de pedidos con número menor.
      *
      * @return Collection<string, int>
      */
-    public static function reservado(?int $exceptoPedidoId = null): Collection
+    public static function reservado(?int $exceptoPedidoId = null, ?int $antesDe = null): Collection
     {
         return PedidoItem::query()
             ->join('pedidos', 'pedidos.id', '=', 'pedido_items.pedido_id')
             ->whereIn('pedidos.estado', Pedido::RESERVAN)
             ->when($exceptoPedidoId, fn ($q) => $q->where('pedidos.id', '!=', $exceptoPedidoId))
+            ->when($antesDe, fn ($q) => $q->where('pedidos.id', '<', $antesDe))
             ->selectRaw('pedido_items.producto_id, pedido_items.deposito_id, SUM(pedido_items.cajones) as total')
             ->groupBy('pedido_items.producto_id', 'pedido_items.deposito_id')
             ->toBase()->get()
             ->mapWithKeys(fn ($r) => [$r->producto_id.'-'.$r->deposito_id => (int) $r->total]);
+    }
+
+    /**
+     * Vencimiento que le toca a cada producto de un pedido: el del lote más viejo que le queda.
+     * Los pedidos se atienden por número: los lotes viejos se los llevan primero los anteriores que siguen reservando.
+     * Un pedido que está saliendo se lleva lo más viejo que hay en el depósito (así descuenta Stock::lotes).
+     *
+     * @return Collection<string, string> "producto-deposito" => fecha de vencimiento
+     */
+    public static function vencimientos(?Pedido $pedido = null): Collection
+    {
+        if (! Sistema::actual()?->vencimientos()) {
+            return collect();
+        }
+
+        $antes = $pedido && in_array($pedido->estado, Pedido::DESCUENTAN, true)
+            ? collect()
+            : self::reservado($pedido?->id, $pedido?->id);
+
+        $vence = [];
+        $saltar = $antes->all();
+
+        foreach (self::lotes()->where('cajones', '>', 0)->sortBy('fecha') as $lote) {
+            $clave = $lote['producto_id'].'-'.$lote['deposito_id'];
+
+            if (isset($vence[$clave]) || $lote['vence'] === null) {
+                continue;
+            }
+
+            if (($saltar[$clave] ?? 0) < $lote['cajones']) {
+                $vence[$clave] = $lote['vence'];
+            } else {
+                $saltar[$clave] -= $lote['cajones'];
+            }
+        }
+
+        return collect($vence);
     }
 
     /**

@@ -3,12 +3,19 @@
 use App\Enums\Sistema as SistemaEnum;
 use App\Http\Controllers\Sistema;
 use App\Http\Controllers\Sistema\Config;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 Route::redirect('/', '/sistemas')->name('home');
 
 Route::middleware('auth')->group(function () {
-    Route::inertia('sistemas', 'sistemas')->name('sistemas');
+    // Quien trabaja en un solo sistema entra directo a él; el resto elige.
+    Route::get('sistemas', function (Request $request) {
+        $propios = array_values(array_filter(SistemaEnum::cases(), fn (SistemaEnum $s) => $request->user()->accedeA($s)));
+
+        return count($propios) === 1 ? to_route('sistema.inicio', $propios[0]) : Inertia::render('sistemas');
+    })->name('sistemas');
 
     // Avícola, Recyclamen...: las mismas pantallas para cada sistema. El {sistema} de la URL decide qué datos se ven
     // (ver AppServiceProvider) y el middleware lo saca de los parámetros de los controladores.

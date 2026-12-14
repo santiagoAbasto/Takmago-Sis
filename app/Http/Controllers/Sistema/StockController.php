@@ -41,7 +41,7 @@ class StockController extends Controller
                 'id' => $d->id, 'nombre' => $d->nombre,
                 'total' => $lotes->where('deposito_id', $d->id)->where('cajones', '>', 0)->pluck('producto_id')->unique()->count(),
             ]),
-            'lotes' => $lotes->when($depositoId, fn ($l) => $l->where('deposito_id', $depositoId))->values(),
+            'lotes' => ($depositoId ? $lotes->where('deposito_id', $depositoId) : $lotes)->values(),
             'ultimos' => $ultimos,
             'productos' => $this->productos(),
             'insumos' => Insumo::query()->where('activo', true)->count(),

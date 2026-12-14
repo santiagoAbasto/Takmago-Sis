@@ -96,6 +96,20 @@ class RecyclamenTest extends TestCase
         $this->assertSame(30, Sistema::Recyclamen->usar(fn () => Stock::totales()->first()));
     }
 
+    public function test_la_produccion_se_carga_en_pallets_de_3500_y_de_4000(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post(route('sistema.produccion.store'), [
+            'producto_id' => $this->producto->id, 'turno' => 'manana', 'cajones' => 1, 'pallets_de' => ['3500' => 2, '4000' => 1],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(2 * 3500 + 4000 + 125, (int) Sistema::Recyclamen->usar(fn () => StockMovimiento::sum('cajones')));
+
+        $this->actingAs($admin)->post(route('sistema.produccion.store'), [
+            'producto_id' => $this->producto->id, 'turno' => 'manana', 'pallets_de' => ['5000' => 1],
+        ])->assertSessionHasErrors('pallets_de');
+    }
+
     public function test_el_turno_noche_es_solo_de_recyclamen(): void
     {
         $admin = $this->admin();
