@@ -2,7 +2,8 @@ import { Head, router, usePage } from '@inertiajs/react';
 import L from 'leaflet';
 import type { LeafletMouseEvent } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useRef, useState } from 'react';
+import { GripVertical } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
     MapContainer,
     Marker,
@@ -620,7 +621,6 @@ export default function HojaRutaShow({
     const editable =
         auth.user.permisos.hoja_ruta === 'editar' && !auth.user.es_chofer;
     const despachada = hoja.estado === 'despachada';
-    const [arrastrado, setArrastrado] = useState<number | null>(null);
     const deposito = hoja.deposito;
     const ruta = rutaDe(hoja);
     const est = totales(ruta);
@@ -657,15 +657,9 @@ export default function HojaRutaShow({
             preserveScroll: true,
             preserveState: true,
         });
-    const mover = (desde: number, hasta: number) => {
-        if (hasta < 0 || hasta >= hoja.pedidos.length || desde === hasta) {
-            return;
-        }
-
-        const ids = hoja.pedidos.map((p) => p.id);
-        ids.splice(hasta, 0, ...ids.splice(desde, 1));
-        actualizar({ orden: ids });
-    };
+    const ordenar = editable && !despachada;
+    const { paradas, arrastrado, guardando, lista, mover, empezarArrastre } =
+        useOrdenParadas(hoja);
     return (
         <>
             <Head
@@ -774,11 +768,21 @@ export default function HojaRutaShow({
                             Orden de entrega
                         </h2>
                         <p className="mt-1 text-[14px] leading-[18px] text-tinta-2">
-                            {editable && !despachada
-                                ? 'Arrastrá las paradas o usá las flechas para cambiar el orden. La ruta y los horarios se recalculan solos.'
+                            {ordenar
+                                ? 'Tomá una parada desde la manija y arrastrala, o usá las flechas. La ruta y los horarios se recalculan solos.'
                                 : 'Paradas en el orden en que se entregan.'}
                         </p>
-                        <ol className="mt-2">
+                        <p
+                            aria-live="polite"
+                            className={cn(
+                                'mt-1 h-4 text-[12px] leading-4 font-medium text-verde-texto transition-opacity',
+                                guardando ? 'opacity-100' : 'opacity-0',
+                            )}
+                        >
+                            {guardando &&
+                                'Guardando el orden y recalculando la ruta…'}
+                        </p>
+                        <ol ref={lista} className="mt-2">
                             <li className="flex gap-3 border-b border-linea-suave py-3.5">
                                 <Parada
                                     letra="D"
@@ -789,27 +793,46 @@ export default function HojaRutaShow({
                                     </p>
                                 </Parada>
                             </li>
-                            {hoja.pedidos.map((p, i) => (
+                            {paradas.map((p, i) => (
                                 <li
                                     key={p.id}
-                                    draggable={editable && !despachada}
-                                    onDragStart={() => setArrastrado(i)}
-                                    onDragOver={(e) => e.preventDefault()}
-                                    onDrop={() => {
-                                        if (arrastrado !== null) {
-                                            mover(arrastrado, i);
-                                        }
-
-                                        setArrastrado(null);
-                                    }}
+                                    data-parada={p.id}
                                     className={cn(
                                         'group flex gap-3 border-b border-linea-suave py-3.5',
-                                        editable &&
-                                            !despachada &&
-                                            'cursor-grab',
-                                        arrastrado === i && 'opacity-50',
+                                        arrastrado === p.id &&
+                                            'relative z-10 -mx-3 rounded-lg border-transparent bg-white px-3 shadow-[0_8px_24px_rgba(16,24,20,0.18)] ring-2 ring-verde',
                                     )}
                                 >
+                                    {ordenar && (
+                                        <button
+                                            type="button"
+                                            aria-label={`Mover la parada ${i + 1} (${p.cliente.nombre}): arrastrá o usá las flechas del teclado`}
+                                            title="Arrastrá para cambiar el orden"
+                                            disabled={guardando}
+                                            onPointerDown={(e) =>
+                                                empezarArrastre(e, p.id)
+                                            }
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'ArrowUp') {
+                                                    e.preventDefault();
+                                                    mover(i, i - 1);
+                                                }
+
+                                                if (e.key === 'ArrowDown') {
+                                                    e.preventDefault();
+                                                    mover(i, i + 1);
+                                                }
+                                            }}
+                                            className={cn(
+                                                '-ml-1.5 flex w-6 shrink-0 touch-none items-start justify-center self-stretch rounded-md pt-1 text-tinta-3 outline-none hover:bg-cabecera hover:text-tinta focus-visible:ring-2 focus-visible:ring-verde disabled:cursor-wait disabled:opacity-50 print:hidden',
+                                                arrastrado === p.id
+                                                    ? 'cursor-grabbing text-verde'
+                                                    : 'cursor-grab',
+                                            )}
+                                        >
+                                            <GripVertical size={18} />
+                                        </button>
+                                    )}
                                     <Parada
                                         numero={i + 1}
                                         titulo={p.cliente.nombre}
@@ -845,13 +868,14 @@ export default function HojaRutaShow({
                                             </span>
                                         </p>
                                     </Parada>
-                                    {editable && !despachada && (
+                                    {ordenar && (
                                         <span className="flex flex-col print:hidden">
                                             <button
                                                 type="button"
                                                 aria-label="Subir parada"
+                                                disabled={i === 0 || guardando}
                                                 onClick={() => mover(i, i - 1)}
-                                                className="cursor-pointer text-tinta-2 hover:text-tinta"
+                                                className="cursor-pointer text-tinta-2 hover:text-tinta disabled:cursor-default disabled:opacity-30"
                                             >
                                                 <Icono
                                                     nombre="chevron-arriba"
@@ -861,8 +885,12 @@ export default function HojaRutaShow({
                                             <button
                                                 type="button"
                                                 aria-label="Bajar parada"
+                                                disabled={
+                                                    i === paradas.length - 1 ||
+                                                    guardando
+                                                }
                                                 onClick={() => mover(i, i + 1)}
-                                                className="cursor-pointer text-tinta-2 hover:text-tinta"
+                                                className="cursor-pointer text-tinta-2 hover:text-tinta disabled:cursor-default disabled:opacity-30"
                                             >
                                                 <Icono
                                                     nombre="chevron-abajo"
@@ -979,4 +1007,145 @@ export default function HojaRutaShow({
             </div>
         </>
     );
+}
+
+/**
+ * Orden de entrega editable: la lista se reacomoda en vivo mientras se arrastra (mouse, dedo o flechas del teclado),
+ * las paradas se deslizan a su nuevo lugar y el orden se guarda al soltar. Mientras el servidor recalcula la ruta
+ * se muestra el orden nuevo, no el anterior.
+ */
+function useOrdenParadas(hoja: Hoja) {
+    const delServidor = hoja.pedidos.map((p) => p.id);
+    const claveServidor = delServidor.join(',');
+    const [orden, setOrden] = useState<number[]>(delServidor);
+    const [arrastrado, setArrastrado] = useState<number | null>(null);
+    const [guardando, setGuardando] = useState(false);
+    const lista = useRef<HTMLOListElement>(null);
+    const posiciones = useRef(new Map<number, number>());
+
+    // Lo que manda el servidor (reordenado, optimizado) reemplaza el orden local.
+    useEffect(
+        () => setOrden(claveServidor.split(',').filter(Boolean).map(Number)),
+        [claveServidor],
+    );
+
+    // Las demás paradas se deslizan hasta su lugar nuevo en vez de saltar.
+    useLayoutEffect(() => {
+        const filas =
+            lista.current?.querySelectorAll<HTMLElement>('[data-parada]') ?? [];
+        const nuevas = new Map<number, number>();
+
+        filas.forEach((fila) => {
+            const id = Number(fila.dataset.parada);
+            const top = fila.getBoundingClientRect().top;
+            const antes = posiciones.current.get(id);
+            nuevas.set(id, top);
+
+            if (antes !== undefined && antes !== top && id !== arrastrado) {
+                fila.animate(
+                    [
+                        { transform: `translateY(${antes - top}px)` },
+                        { transform: 'none' },
+                    ],
+                    {
+                        duration: 160,
+                        easing: 'ease-out',
+                    },
+                );
+            }
+        });
+        posiciones.current = nuevas;
+    }, [orden, arrastrado]);
+
+    const porId = new Map(hoja.pedidos.map((p) => [p.id, p]));
+    const paradas = orden
+        .map((id) => porId.get(id))
+        .filter((p): p is Pedido => p !== undefined);
+
+    const guardar = (ids: number[]) => {
+        if (ids.join(',') === claveServidor) {
+            return;
+        }
+
+        setGuardando(true);
+        router.put(
+            hojaRuta.update.url({ hojaRuta: hoja.id }),
+            { orden: ids },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onFinish: () => setGuardando(false),
+                // Si no se pudo guardar, vuelve el orden que tiene el servidor.
+                onError: () => setOrden(claveServidor.split(',').map(Number)),
+            },
+        );
+    };
+
+    const mover = (desde: number, hasta: number) => {
+        if (hasta < 0 || hasta >= orden.length || desde === hasta) {
+            return;
+        }
+
+        const ids = [...orden];
+        ids.splice(hasta, 0, ...ids.splice(desde, 1));
+        setOrden(ids);
+        guardar(ids);
+    };
+
+    const empezarArrastre = (e: React.PointerEvent, id: number) => {
+        if (e.button !== 0 || guardando) {
+            return;
+        }
+
+        e.preventDefault();
+        const resto = orden.filter((x) => x !== id);
+        let actual = orden;
+        setArrastrado(id);
+        document.body.style.cursor = 'grabbing';
+        document.body.style.userSelect = 'none';
+
+        const seguir = (ev: PointerEvent) => {
+            // Lugar nuevo: cuántas de las otras paradas quedan con su mitad por encima del puntero.
+            const otras = [
+                ...(lista.current?.querySelectorAll<HTMLElement>(
+                    '[data-parada]',
+                ) ?? []),
+            ].filter((f) => Number(f.dataset.parada) !== id);
+            const lugar = otras.filter((f) => {
+                const r = f.getBoundingClientRect();
+
+                return ev.clientY > r.top + r.height / 2;
+            }).length;
+            const ids = [...resto];
+            ids.splice(lugar, 0, id);
+
+            if (ids.join(',') !== actual.join(',')) {
+                actual = ids;
+                setOrden(ids);
+            }
+
+            // Cerca del borde de la pantalla, la página acompaña.
+            if (ev.clientY < 70) {
+                window.scrollBy(0, -14);
+            } else if (ev.clientY > window.innerHeight - 70) {
+                window.scrollBy(0, 14);
+            }
+        };
+
+        const soltar = () => {
+            window.removeEventListener('pointermove', seguir);
+            window.removeEventListener('pointerup', soltar);
+            window.removeEventListener('pointercancel', soltar);
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+            setArrastrado(null);
+            guardar(actual);
+        };
+
+        window.addEventListener('pointermove', seguir);
+        window.addEventListener('pointerup', soltar);
+        window.addEventListener('pointercancel', soltar);
+    };
+
+    return { paradas, arrastrado, guardando, lista, mover, empezarArrastre };
 }
