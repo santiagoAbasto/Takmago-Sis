@@ -195,8 +195,8 @@ class HojaRutaController extends Controller
     {
         $this->autorizar($request->user(), $hojaRuta);
 
-        // Sale todo o nada. El stock ya lo descontaron los pedidos al cargarse; si algún pedido viejo todavía no lo
-        // había descontado y le falta, la hoja no se despacha y se avisa qué falta.
+        // Sale todo junto. El stock ya lo descontaron los pedidos al cargarse (aunque no alcanzara: el faltante
+        // se ve en Pedidos y en Stock); despachar no vuelve a descontar.
         try {
             DB::transaction(function () use ($hojaRuta, $request) {
                 $hojaRuta->update(['estado' => 'despachada']);

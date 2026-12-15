@@ -20,47 +20,56 @@ class PedidoFlujoTest extends TestCase
         $this->crearBase();
     }
 
-    public function test_un_pedido_no_sale_si_no_hay_stock(): void
-    {
-        $this->producir(10, '2026-12-01');
-        $admin = $this->admin();
-
-        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('en_camino', 30, $admin->id))
-            ->assertSessionHasErrors('items');
-
-        $this->assertSame(0, Pedido::count(), 'no queda un pedido a medias');
-        $this->assertSame(10, Stock::totales()->first());
-    }
-
-    public function test_un_pedido_pendiente_tampoco_se_carga_si_no_hay_stock(): void
+    public function test_un_pedido_sin_stock_suficiente_se_carga_igual_y_avisa_cuanto_falta(): void
     {
         $this->producir(10, '2026-12-01');
         $admin = $this->admin();
 
         $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 30, $admin->id))
-            ->assertSessionHasErrors('items');
+            ->assertSessionHasNoErrors()
+            ->assertInertiaFlash('toast.type', 'warning');
 
-        $this->assertSame(0, Pedido::count());
-        $this->assertSame(10, Stock::totales()->first());
+        $pedido = Pedido::firstOrFail();
+        $this->assertSame(-20, Stock::totales()->first(), 'descuenta igual: queda en negativo');
+        $this->assertSame([$pedido->id => [$this->producto->id.'-'.$this->deposito->id => 20]], Stock::faltantes());
+        $this->assertStringContainsString('faltan 20 cajones de B1 en Cyclamen', Stock::textoFaltantes(Stock::faltantes()[$pedido->id]));
     }
 
-    public function test_si_a_un_pedido_viejo_le_falta_stock_la_hoja_no_se_despacha(): void
+    public function test_el_faltante_es_del_ultimo_pedido_que_supero_el_stock(): void
     {
-        $this->producir(50, '2026-12-01');
+        $this->producir(30, '2026-12-01');
+        $admin = $this->admin();
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 20, $admin->id))
+            ->assertInertiaFlash('toast.type', 'success');
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 20, $admin->id));
+        [$primero, $segundo] = Pedido::orderBy('id')->pluck('id')->all();
+
+        $this->assertArrayNotHasKey($primero, Stock::faltantes(), 'el primero se llevó lo que había');
+        $this->assertSame([$this->producto->id.'-'.$this->deposito->id => 10], Stock::faltantes()[$segundo]);
+
+        $this->actingAs($admin)->get(route('sistema.pedidos.index'))
+            ->assertInertia(fn ($page) => $page
+                ->where('pedidos.data.0.id', $segundo)->where('pedidos.data.0.falta_stock', 'faltan 10 cajones de B1 en Cyclamen')
+                ->where('pedidos.data.1.falta_stock', null));
+
+        // Al cancelar el primero, el segundo ya tiene stock.
+        $this->actingAs($admin)->put(route('sistema.pedidos.update', $primero), $this->datosPedido('cancelado', 20, $admin->id));
+        $this->assertSame([], Stock::faltantes());
+    }
+
+    public function test_la_hoja_se_despacha_aunque_a_un_pedido_le_falte_stock(): void
+    {
+        $this->producir(20, '2026-12-01');
         $admin = $this->admin();
         $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('para_despachar', 30, $admin->id));
-        // Pedido cargado antes de que los pedidos descontaran al cargarse: todavía no descontó nada.
-        $viejo = Pedido::create([...collect($this->datosPedido('para_despachar', 30, $admin->id))->except('items')->all(), 'created_by' => $admin->id]);
-        $viejo->items()->createMany(collect($this->datosPedido('para_despachar', 30, $admin->id)['items'])->map(fn ($i) => collect($i)->except('vencimiento')->all())->all());
         $this->actingAs($admin)->post(route('sistema.hoja-ruta.store'), [
             'pedidos' => Pedido::pluck('id')->all(), 'deposito_id' => $this->deposito->id, 'fecha' => '2026-12-10',
         ]);
 
         $this->actingAs($admin)->post(route('sistema.hoja-ruta.despachar', HojaRuta::firstOrFail()))->assertRedirect();
 
-        $this->assertSame(['para_despachar'], Pedido::pluck('estado')->unique()->values()->all(), 'sale todo o nada');
-        $this->assertSame('armada', HojaRuta::firstOrFail()->estado);
-        $this->assertSame(20, Stock::totales()->first(), 'solo quedó descontado el pedido que se cargó con stock');
+        $this->assertSame(['en_camino'], Pedido::pluck('estado')->unique()->values()->all());
+        $this->assertSame(-10, Stock::totales()->first(), 'no descuenta dos veces');
     }
 
     public function test_lo_que_salio_no_se_borra_ni_cambia_de_productos(): void

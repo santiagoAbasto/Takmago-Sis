@@ -206,6 +206,11 @@ function Formulario(props: Props) {
                   .filter(([k]) => k.startsWith(`${it.producto_id}-`))
                   .reduce((a, [, v]) => a + v, 0);
 
+    // Filas que piden más de lo que hay: el pedido se guarda igual y queda marcado «Falta stock».
+    const sinStock = data.items.filter(
+        (it) => it.producto_id && Number(it.cajones) > disponibleDe(it),
+    ).length;
+
     const cambiarItem = (i: number, cambios: Partial<Item>) =>
         setData(
             'items',
@@ -289,6 +294,18 @@ function Formulario(props: Props) {
                     )
                 }
             />
+
+            {editable && !salio && sinStock > 0 && (
+                <div
+                    role="status"
+                    className="mt-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-[18px] text-amber-900"
+                >
+                    <b>No alcanza el stock</b> para{' '}
+                    {sinStock === 1 ? 'un producto' : `${sinStock} productos`}{' '}
+                    de este pedido. Se puede cargar igual: queda marcado «Falta
+                    stock» en el listado para que el administrador decida.
+                </div>
+            )}
 
             {/* Columna de datos: 520 de 1680 en el Figma, en proporción. */}
             <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_30.95%]">
@@ -620,9 +637,11 @@ function Formulario(props: Props) {
                                                                 : 'text-tinta-2',
                                                         )}
                                                     >
-                                                        {p
-                                                            ? `${fmt(Math.max(0, disponible))} disponibles`
-                                                            : 'Elegí el producto'}
+                                                        {!p
+                                                            ? 'Elegí el producto'
+                                                            : falta
+                                                              ? `${fmt(Math.max(0, disponible))} disponibles · faltan ${fmt(Number(it.cajones) - Math.max(0, disponible))} (se carga igual)`
+                                                              : `${fmt(Math.max(0, disponible))} disponibles`}
                                                     </span>
                                                 </Td>
                                                 <Td className="pr-5 text-right">

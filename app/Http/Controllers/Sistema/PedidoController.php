@@ -56,6 +56,13 @@ class PedidoController extends Controller
             ->latest('id')
             ->paginate(10)->withQueryString();
 
+        // Pedidos cargados sin stock suficiente: el administrador ve cuánto le falta a cada uno.
+        $faltantes = Stock::faltantes();
+        $pedidos->getCollection()->each(fn (Pedido $p) => $p->setAttribute(
+            'falta_stock',
+            isset($faltantes[$p->id]) ? Stock::textoFaltantes($faltantes[$p->id]) : null,
+        ));
+
         $totales = PedidoItem::query()
             ->whereIn('pedido_id', (clone $filtrado)->where('estado', '!=', 'cancelado')->select('id'))
             ->selectRaw('producto_id, SUM(cajones) as cajones')->groupBy('producto_id')->get();
@@ -88,7 +95,7 @@ class PedidoController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $pedido = $this->guardar(new Pedido(['created_by' => $request->user()->id]), $request);
-        $this->toast('Pedido #'.str_pad((string) $pedido->id, 4, '0', STR_PAD_LEFT).' creado.');
+        $this->avisarGuardado($pedido, 'Pedido #'.str_pad((string) $pedido->id, 4, '0', STR_PAD_LEFT).' creado.');
 
         return to_route('sistema.pedidos.edit', $pedido);
     }
@@ -96,7 +103,7 @@ class PedidoController extends Controller
     public function update(Request $request, Pedido $pedido): RedirectResponse
     {
         $this->guardar($pedido, $request);
-        $this->toast('Cambios guardados.');
+        $this->avisarGuardado($pedido, 'Cambios guardados.');
 
         return back();
     }
@@ -168,6 +175,16 @@ class PedidoController extends Controller
         });
 
         return $pedido;
+    }
+
+    /** El pedido se guarda aunque no alcance el stock; en ese caso el aviso dice cuánto falta. */
+    private function avisarGuardado(Pedido $pedido, string $mensaje): void
+    {
+        $falta = Stock::faltantes()[$pedido->id] ?? null;
+
+        $falta
+            ? $this->toast($mensaje.' Ojo: no alcanza el stock, '.Stock::textoFaltantes($falta).'. Quedó cargado igual y marcado en el listado.', 'warning')
+            : $this->toast($mensaje);
     }
 
     private function form(?Pedido $pedido): Response

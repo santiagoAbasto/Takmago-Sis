@@ -135,7 +135,6 @@ class Pedido extends Model
     public function syncStock(?int $userId = null): void
     {
         $clave = fn (StockMovimiento|PedidoItem $m) => $m->producto_id.'-'.$m->deposito_id;
-        $antes = $this->movimientos()->get()->groupBy($clave)->map(fn ($g) => -(int) $g->sum('cajones'));
         $this->movimientos()->delete();
         // Los insumos con descuento automático (Avícola los descuenta con el pedido).
         ConsumoInsumos::dePedido($this, $userId);
@@ -153,15 +152,9 @@ class Pedido extends Model
             return;
         }
 
-        $items = $this->items()->get();
-        $ahora = $items->groupBy($clave)->map(fn ($g) => (int) $g->sum('cajones'));
-        Stock::exigir(
-            $ahora->filter(fn (int $cajones, string $k) => $cajones > ($antes[$k] ?? 0))->all(),
-            'items',
-            'Falta stock para el pedido #'.str_pad((string) $this->id, 4, '0', STR_PAD_LEFT).'.',
-        );
-
-        foreach ($items as $item) {
+        // Descuenta aunque no alcance: el pedido se carga igual y queda con faltante (Stock::faltantes)
+        // para que el administrador decida qué hacer.
+        foreach ($this->items()->get() as $item) {
             $this->movimientos()->create([
                 'producto_id' => $item->producto_id,
                 'deposito_id' => $item->deposito_id,

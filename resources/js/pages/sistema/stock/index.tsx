@@ -153,6 +153,10 @@ export default function StockIndex({
                 .filter((l) => l.producto_id === p.id)
                 .sort((a, b) => a.fecha.localeCompare(b.fecha));
             const total = propios.reduce((s, l) => s + l.cajones, 0);
+            // Pedidos cargados sin stock suficiente dejan el saldo en negativo: es lo que falta producir.
+            const faltan = -propios
+                .filter((l) => l.cajones < 0)
+                .reduce((s, l) => s + l.cajones, 0);
             const conSaldo = propios.filter((l) => l.cajones > 0);
             const masViejo = conSaldo[0]?.fecha ?? null;
             // Lotes del mismo día en distintos depósitos se muestran juntos.
@@ -166,6 +170,7 @@ export default function StockIndex({
             return {
                 p,
                 total,
+                faltan,
                 d: enPallets(propios, p.cajones_por_pallet),
                 masViejo,
                 vence:
@@ -280,12 +285,14 @@ export default function StockIndex({
         );
     };
 
+    const conFaltante = filas.filter((f) => f.faltan > 0).length;
+
     return (
         <>
             <Head title="Stock" />
             <Encabezado
                 titulo="Stock"
-                bajada={`${plural(productos.length, 'producto', 'productos')} · ${textoTotal} disponibles`}
+                bajada={`${plural(productos.length, 'producto', 'productos')} · ${textoTotal} disponibles${conFaltante ? ` · ${plural(conFaltante, 'producto', 'productos')} con pedidos sin stock` : ''}`}
                 accionesAbajo
                 acciones={
                     <span className="text-[13px] leading-[17px] text-tinta-2">
@@ -392,6 +399,7 @@ export default function StockIndex({
                             ({
                                 p,
                                 total,
+                                faltan,
                                 d,
                                 masViejo,
                                 vence,
@@ -642,6 +650,14 @@ export default function StockIndex({
                                                 className={cn(NUM, 'font-bold')}
                                             >
                                                 {fmt(enTotal)}
+                                                {faltan > 0 && (
+                                                    <span
+                                                        title="Pedidos cargados sin stock suficiente"
+                                                        className="mt-1 block text-[11px] leading-[14px] font-semibold whitespace-nowrap text-red-700"
+                                                    >
+                                                        Faltan {fmt(faltan)}
+                                                    </span>
+                                                )}
                                             </Td>
                                             <Td>
                                                 {enEdicion &&

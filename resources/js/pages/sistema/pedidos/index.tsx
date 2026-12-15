@@ -45,6 +45,8 @@ type Pedido = {
     cliente: { id: number; nombre: string; tipo: string | null };
     vendedor: { id: number; name: string } | null;
     items: Cantidad[];
+    /** Cargado sin stock suficiente: "faltan 20 cajones de B1 en Cyclamen". */
+    falta_stock: string | null;
 };
 
 type Props = {
@@ -409,10 +411,20 @@ export default function PedidosIndex(props: Props) {
                                         />
                                     </Td>
                                     <Td>
-                                        <BadgeEstado
-                                            estado={p.estado}
-                                            label={props.estados[p.estado]}
-                                        />
+                                        <span className="inline-flex flex-col items-start gap-1">
+                                            <BadgeEstado
+                                                estado={p.estado}
+                                                label={props.estados[p.estado]}
+                                            />
+                                            {p.falta_stock && (
+                                                <span
+                                                    title={`No alcanza el stock: ${p.falta_stock}`}
+                                                    className="inline-flex h-5 items-center rounded-full bg-red-50 px-2 text-[11px] leading-4 font-semibold whitespace-nowrap text-red-700"
+                                                >
+                                                    Falta stock
+                                                </span>
+                                            )}
+                                        </span>
                                     </Td>
                                     <Td className="pr-5 pl-0 text-right whitespace-nowrap">
                                         <span className="inline-flex items-center gap-4">

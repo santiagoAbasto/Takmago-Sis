@@ -112,6 +112,61 @@ final class Stock
     }
 
     /**
+     * Pedidos cargados sin stock suficiente: cuánto le falta a cada uno, por "producto-deposito".
+     * Los pedidos descuentan al cargarse aunque no alcance; el saldo negativo de cada producto se le adjudica
+     * a los pedidos más nuevos que siguen en el depósito, porque los anteriores ya se llevaron lo que había.
+     *
+     * @return array<int, array<string, int>> pedido_id => ["producto-deposito" => cajones que faltan]
+     */
+    public static function faltantes(): array
+    {
+        $deficit = self::totales()->filter(fn (int $total) => $total < 0)->map(fn (int $total) => -$total)->all();
+
+        if (! $deficit) {
+            return [];
+        }
+
+        $faltan = [];
+        $salidas = StockMovimiento::query()->where('tipo', 'pedido')->where('cajones', '<', 0)
+            ->whereHas('pedido', fn ($q) => $q->whereIn('estado', Pedido::EN_DEPOSITO))
+            ->orderByDesc('pedido_id')
+            ->get(['pedido_id', 'producto_id', 'deposito_id', 'cajones']);
+
+        foreach ($salidas as $salida) {
+            $clave = $salida->producto_id.'-'.$salida->deposito_id;
+            $toma = min($deficit[$clave] ?? 0, -$salida->cajones);
+
+            if ($toma > 0) {
+                $deficit[$clave] -= $toma;
+                $faltan[(int) $salida->pedido_id][$clave] = ($faltan[(int) $salida->pedido_id][$clave] ?? 0) + $toma;
+            }
+        }
+
+        return $faltan;
+    }
+
+    /**
+     * "faltan 20 cajones de B1 en Cyclamen; faltan 5 de C2 en La Taba".
+     *
+     * @param  array<string, int>  $faltan  "producto-deposito" => cajones
+     */
+    public static function textoFaltantes(array $faltan): string
+    {
+        $codigos = Producto::query()->whereIn('id', array_map(fn ($k) => (int) $k, array_keys($faltan)))->pluck('codigo', 'id');
+        $depositos = Deposito::query()->pluck('nombre', 'id');
+        $unidad = Sistema::actual()?->unidadDeConteo() ?? 'cajones';
+        $partes = [];
+
+        foreach ($faltan as $clave => $cajones) {
+            [$productoId, $depositoId] = array_map('intval', explode('-', $clave));
+            $partes[] = 'faltan '.number_format($cajones, 0, ',', '.')." {$unidad} de {$codigos[$productoId]}"
+                .(Sistema::actual()?->multiDeposito() === false ? '' : " en {$depositos[$depositoId]}");
+        }
+
+        return implode('; ', $partes);
+    }
+
+    /**
      * Frena la operación si en algún "producto-deposito" no hay los cajones que se necesitan.
      * Bloquea antes las filas de esos productos: dos salidas a la vez no pueden llevarse el mismo stock.
      * Se llama dentro de una transacción.
