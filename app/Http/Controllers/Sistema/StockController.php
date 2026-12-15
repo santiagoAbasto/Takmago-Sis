@@ -91,7 +91,11 @@ class StockController extends Controller
             ->whereIn('id', $saldos->when($depositoId, fn ($s) => $s->where('deposito_id', $depositoId))
                 ->groupBy('insumo_id')->map(fn ($g) => $g->max('ultimo_id'))->values())
             ->with('user:id,name')->get()
-            ->map(fn ($m) => ['insumo_id' => $m->insumo_id, 'fecha' => $m->created_at->toIso8601String(), 'tipo' => $m->tipo, 'detalle' => $m->user?->name]);
+            ->map(fn ($m) => ['insumo_id' => $m->insumo_id, 'fecha' => $m->created_at->toIso8601String(), 'tipo' => $m->tipo, 'detalle' => match (true) {
+                $m->pedido_id !== null => 'Automático · pedido #'.str_pad((string) $m->pedido_id, 4, '0', STR_PAD_LEFT),
+                $m->stock_movimiento_id !== null => 'Automático · producción',
+                default => $m->user?->name,
+            }]);
 
         return Inertia::render('sistema/stock/insumos', [
             'deposito' => $depositoId,

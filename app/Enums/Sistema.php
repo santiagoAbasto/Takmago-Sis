@@ -120,6 +120,17 @@ enum Sistema: string
         return $this === self::Avicola;
     }
 
+    /**
+     * Cuándo se descuentan solos los insumos que tienen el descuento automático: Recyclamen al cargar la
+     * producción (se gastan al fabricar el maple) y Avícola al cargar el pedido (se gastan al armarlo).
+     *
+     * @return 'produccion'|'pedido'
+     */
+    public function descuentaInsumosAl(): string
+    {
+        return $this === self::Recyclamen ? 'produccion' : 'pedido';
+    }
+
     /** Días que dura un lote desde que entra al stock (Avícola). */
     public const DIAS_VENCIMIENTO = 4;
 
@@ -180,6 +191,7 @@ enum Sistema: string
             'vencimientos' => $this->vencimientos(),
             'categorias' => $this->categoriasProducto(),
             'medidas' => $this->medidas(),
+            'descuentaInsumosAl' => $this->descuentaInsumosAl(),
         ];
     }
 

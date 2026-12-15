@@ -24,6 +24,9 @@ type Movimiento = {
     insumo: { id: number; codigo: string; nombre: string; unidad: string };
     deposito: { id: number; nombre: string };
     user: { id: number; name: string } | null;
+    /** Consumo automático: de qué pedido (Avícola) o producción (Recyclamen) salió. */
+    pedido_id: number | null;
+    stock_movimiento_id: number | null;
 };
 
 export default function IngresoInsumosIndex({
@@ -103,7 +106,11 @@ export default function IngresoInsumosIndex({
                                     >
                                         {m.tipo === 'ingreso'
                                             ? 'Ingreso'
-                                            : 'Consumo'}
+                                            : m.pedido_id
+                                              ? `Consumo automático · pedido #${String(m.pedido_id).padStart(4, '0')}`
+                                              : m.stock_movimiento_id
+                                                ? 'Consumo automático · producción'
+                                                : 'Consumo'}
                                     </Badge>
                                 </Td>
                                 <Td>

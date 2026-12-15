@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Deposito;
 use App\Models\Producto;
 use App\Models\StockMovimiento;
+use App\Support\ConsumoInsumos;
 use App\Support\Stock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -40,7 +41,7 @@ class ProduccionController extends Controller
     {
         $data = $this->validar($request);
 
-        StockMovimiento::create([
+        DB::transaction(fn () => ConsumoInsumos::deProduccion(StockMovimiento::create([
             'producto_id' => $data['producto_id'],
             'deposito_id' => $data['deposito_id'],
             'turno' => $data['turno'],
@@ -48,7 +49,7 @@ class ProduccionController extends Controller
             'cajones' => $data['cajones'],
             'tipo' => 'produccion',
             'user_id' => $request->user()->id,
-        ]);
+        ])));
         $this->toast('Producción registrada.');
 
         return back();
@@ -80,6 +81,8 @@ class ProduccionController extends Controller
             $despues = $data['producto_id'].'-'.$data['deposito_id'];
             Stock::exigir([$antes => $movimiento->cajones - ($antes === $despues ? $data['cajones'] : 0)], 'cajones', 'Ese cambio deja el stock en negativo: parte de esta producción ya salió.');
             $movimiento->update(collect($data)->only(['producto_id', 'deposito_id', 'turno', 'cajones'])->all());
+            // Los insumos que descuenta (Recyclamen) acompañan a la producción corregida.
+            ConsumoInsumos::deProduccion($movimiento);
         });
         $this->toast('Registro actualizado.');
 

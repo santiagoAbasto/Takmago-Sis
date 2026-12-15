@@ -15,8 +15,12 @@ class InsumoController extends Controller
     public function index(): Response
     {
         return Inertia::render('sistema/config/insumos', [
-            'insumos' => Insumo::query()->with('productos:id')->orderBy('id')->get()
-                ->map(fn (Insumo $i) => [...$i->only(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'activo']), 'productos' => $i->productos->pluck('id')]),
+            'insumos' => Insumo::query()->with(['productos:id', 'consumos:id'])->orderBy('id')->get()
+                ->map(fn (Insumo $i) => [
+                    ...$i->only(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'descuento_automatico', 'activo']),
+                    'productos' => $i->productos->pluck('id'),
+                    'consumos' => $i->consumos->map(fn ($p) => ['producto_id' => $p->id, 'cantidad' => (float) $p->getRelationValue('pivot')->cantidad])->values(),
+                ]),
             'categorias' => $this->sistema()->categoriasInsumo(),
             'unidades' => $this->sistema()->unidadesInsumo(),
             'productos' => $this->productos(),
@@ -28,7 +32,9 @@ class InsumoController extends Controller
         $data = $this->validar($request);
         // El alta no pide código: se arma con el nombre.
         $data['codigo'] ??= Insumo::codigoPara($data['nombre']);
-        Insumo::create($data)->productos()->sync($data['productos'] ?? []);
+        $insumo = Insumo::create($data);
+        $insumo->productos()->sync($data['productos'] ?? []);
+        $this->guardarConsumos($insumo, $data);
         $this->toast('Insumo creado.');
 
         return back();
@@ -41,6 +47,7 @@ class InsumoController extends Controller
         if (array_key_exists('productos', $data)) {
             $insumo->productos()->sync($data['productos']);
         }
+        $this->guardarConsumos($insumo, $data);
         $this->toast('Insumo actualizado.');
 
         return back();
@@ -67,6 +74,26 @@ class InsumoController extends Controller
             'productos' => ['sometimes', 'array'],
             'productos.*' => ['integer', $this->existe('productos')],
             'activo' => ['boolean'],
-        ]);
+            // Descuento automático (opcional): cuánto lleva cada cajón o paquete de cada producto. Vacío: no descuenta.
+            'descuento_automatico' => ['boolean'],
+            'consumos' => ['sometimes', 'array'],
+            'consumos.*.producto_id' => ['required', 'integer', $this->existe('productos')],
+            'consumos.*.cantidad' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+        ], ['consumos.*.cantidad.min' => 'La cantidad no puede ser negativa.']);
+    }
+
+    /** @param array{consumos?: list<array{producto_id: int|string, cantidad?: float|int|string|null}>} $data validado en validar() */
+    private function guardarConsumos(Insumo $insumo, array $data): void
+    {
+        if (! array_key_exists('consumos', $data)) {
+            return;
+        }
+
+        // Solo los productos con una cantidad mayor a cero: vacío o cero es "este producto no lo usa".
+        $insumo->consumos()->sync(collect($data['consumos'])
+            ->mapWithKeys(fn (array $c) => [(int) $c['producto_id'] => (float) ($c['cantidad'] ?? 0)])
+            ->filter(fn (float $cantidad) => $cantidad > 0)
+            ->map(fn (float $cantidad) => ['cantidad' => $cantidad])
+            ->all());
     }
 }

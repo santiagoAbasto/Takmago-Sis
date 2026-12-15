@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\DelSistema;
+use App\Support\ConsumoInsumos;
 use App\Support\Stock;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -136,6 +137,8 @@ class Pedido extends Model
         $clave = fn (StockMovimiento|PedidoItem $m) => $m->producto_id.'-'.$m->deposito_id;
         $antes = $this->movimientos()->get()->groupBy($clave)->map(fn ($g) => -(int) $g->sum('cajones'));
         $this->movimientos()->delete();
+        // Los insumos con descuento automático (Avícola los descuenta con el pedido).
+        ConsumoInsumos::dePedido($this, $userId);
 
         // El vencimiento sale del lote que le toca (ver Stock::vencimientos). Lo que ya salió conserva el suyo.
         $estadoAnterior = $this->getPrevious()['estado'] ?? $this->estado;

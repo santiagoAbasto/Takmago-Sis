@@ -29,6 +29,8 @@ export type Sistema = {
     vencimientos: boolean;
     categorias: Record<string, string>;
     medidas: string[];
+    /** Cuándo se descuentan solos los insumos con descuento automático. */
+    descuentaInsumosAl: 'produccion' | 'pedido';
 };
 
 export function useSistema(): Sistema {

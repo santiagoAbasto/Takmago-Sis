@@ -37,8 +37,13 @@ type Insumo = {
     stock_minimo: number | null;
     /** Producto terminado en el que se usa (vacío: en todos). */
     productos: number[];
+    /** Se descuenta solo (Recyclamen al cargar la producción, Avícola al cargar el pedido). */
+    descuento_automatico: boolean;
+    /** Cuánto lleva cada cajón o paquete de cada producto. Un producto sin fila no lo descuenta. */
+    consumos: Consumo[];
     activo: boolean;
 };
+type Consumo = { producto_id: number; cantidad: number | null };
 type Props = {
     insumos: Insumo[];
     categorias: string[];
@@ -94,8 +99,95 @@ function datos(i: Insumo) {
         unidad: i.unidad,
         stock_minimo: i.stock_minimo,
         productos: i.productos,
+        descuento_automatico: i.descuento_automatico,
+        consumos: i.consumos,
         activo: i.activo,
     };
+}
+
+/**
+ * Descuento automático del insumo (opcional): se prende y se carga cuánto lleva cada cajón o paquete de cada
+ * producto. Se listan los productos asociados o, sin asociados, todos. Vacío: ese producto no lo descuenta.
+ */
+function ConsumoAutomatico({
+    activo,
+    consumos,
+    unidad,
+    productos,
+    errores,
+    onActivo,
+    onConsumos,
+}: {
+    activo: boolean;
+    consumos: Consumo[];
+    unidad: string;
+    productos: Producto[];
+    errores: Partial<Record<string, string>>;
+    onActivo: (v: boolean) => void;
+    onConsumos: (c: Consumo[]) => void;
+}) {
+    const sistema = useSistema();
+    const bulto = sistema.unidades.bulto[0];
+    const cantidadDe = (id: number) =>
+        consumos.find((c) => c.producto_id === id)?.cantidad ?? null;
+    const cambiar = (id: number, cantidad: number | null) =>
+        onConsumos([
+            ...consumos.filter((c) => c.producto_id !== id),
+            ...(cantidad === null ? [] : [{ producto_id: id, cantidad }]),
+        ]);
+    const error = Object.entries(errores).find(([k]) =>
+        k.startsWith('consumos'),
+    )?.[1];
+
+    return (
+        <Campo label="Descuento automático" error={error}>
+            <Interruptor
+                activo={activo}
+                onChange={onActivo}
+                label={`Descontar solo al cargar ${sistema.descuentaInsumosAl === 'produccion' ? 'la producción' : 'el pedido'}`}
+            />
+            <span className="mt-1.5 block text-[12px] leading-4 text-tinta-2">
+                Opcional. Cargá cuántos {unidad} lleva cada {bulto} de cada
+                producto; si lo dejás vacío, ese producto no lo descuenta.
+            </span>
+            {activo && (
+                <span className="mt-3 block max-h-[260px] divide-y divide-linea overflow-y-auto rounded-lg border border-linea">
+                    {productos.map((p) => (
+                        <label
+                            key={p.id}
+                            className="flex items-center justify-between gap-3 px-3 py-2 text-[13px] leading-4"
+                        >
+                            <span className="font-medium text-tinta">
+                                {p.nombre}
+                            </span>
+                            <span className="flex items-center gap-2 text-tinta-2">
+                                <input
+                                    type="number"
+                                    min={0}
+                                    step="any"
+                                    aria-label={`${unidad} por ${bulto} de ${p.nombre}`}
+                                    value={cantidadDe(p.id) ?? ''}
+                                    onChange={(e) =>
+                                        cambiar(
+                                            p.id,
+                                            e.target.value === ''
+                                                ? null
+                                                : Number(e.target.value),
+                                        )
+                                    }
+                                    placeholder="No usa"
+                                    className="h-8 w-24 rounded-md border border-borde bg-white px-2 text-right text-[13px] text-tinta outline-none focus:border-verde"
+                                />
+                                <span className="w-[120px] whitespace-nowrap">
+                                    {unidad} por {bulto}
+                                </span>
+                            </span>
+                        </label>
+                    ))}
+                </span>
+            )}
+        </Campo>
+    );
 }
 
 function Formulario({
@@ -124,6 +216,8 @@ function Formulario({
                   unidad: unidades[0] ?? '',
                   stock_minimo: null as number | null,
                   productos: [] as number[],
+                  descuento_automatico: false,
+                  consumos: [] as Consumo[],
                   activo: true,
               },
     );
@@ -281,6 +375,19 @@ function Formulario({
                     </Campo>
                 </>
             )}
+            <ConsumoAutomatico
+                activo={data.descuento_automatico}
+                consumos={data.consumos}
+                unidad={data.unidad}
+                productos={
+                    data.productos.length
+                        ? productos.filter((p) => data.productos.includes(p.id))
+                        : productos
+                }
+                errores={errors}
+                onActivo={(v) => setData('descuento_automatico', v)}
+                onConsumos={(c) => setData('consumos', c)}
+            />
         </Ventana>
     );
 }
@@ -378,7 +485,18 @@ export default function Insumos({
                                     )}
                                 >
                                     <Td className="font-semibold">
-                                        {i.nombre}
+                                        <span className="inline-flex flex-wrap items-center gap-2">
+                                            {i.nombre}
+                                            {i.descuento_automatico &&
+                                                i.consumos.length > 0 && (
+                                                    <span
+                                                        title="Se descuenta solo"
+                                                        className="inline-flex h-5 items-center rounded-full bg-verde-50 px-2 text-[11px] leading-4 font-semibold text-verde-texto"
+                                                    >
+                                                        Automático
+                                                    </span>
+                                                )}
+                                        </span>
                                     </Td>
                                     <Td className="pr-4">
                                         <Pastilla>{i.categoria}</Pastilla>
