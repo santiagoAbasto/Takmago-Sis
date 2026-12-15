@@ -43,21 +43,24 @@ class Pedido extends Model
         'cancelado' => 'Cancelado',
     ];
 
-    /** Todavía están en el depósito: reservan stock pero no lo descuentan. */
-    public const RESERVAN = ['pendiente', 'en_preparacion', 'para_despachar'];
+    /** Todavía están en el depósito: sus productos se pueden cambiar y el pedido se puede borrar. */
+    public const EN_DEPOSITO = ['pendiente', 'en_preparacion', 'para_despachar'];
 
-    /** Ya salieron del depósito: descuentan stock. */
-    public const DESCUENTAN = ['en_camino', 'entregado'];
+    /** Ya salieron del depósito: sus productos quedan fijos y el pedido no se borra. */
+    public const SALIERON = ['en_camino', 'entregado'];
+
+    /** Descuentan stock desde que se cargan: todos menos los cancelados. */
+    public const DESCUENTAN = [...self::EN_DEPOSITO, ...self::SALIERON];
 
     /**
      * A qué estados se puede pasar desde cada uno (incluido quedarse igual).
-     * Lo que salió del depósito no se cancela: si vuelve sin entregarse pasa a "listo" y el stock regresa.
+     * Lo que salió del depósito no se cancela: si vuelve sin entregarse pasa a "listo" y desde ahí se cancela (el stock regresa).
      * Un pedido entregado solo puede volver a "en camino", para corregir un error de carga.
      */
     public const TRANSICIONES = [
-        'pendiente' => [...self::RESERVAN, ...self::DESCUENTAN, 'cancelado'],
-        'en_preparacion' => [...self::RESERVAN, ...self::DESCUENTAN, 'cancelado'],
-        'para_despachar' => [...self::RESERVAN, ...self::DESCUENTAN, 'cancelado'],
+        'pendiente' => [...self::EN_DEPOSITO, ...self::SALIERON, 'cancelado'],
+        'en_preparacion' => [...self::EN_DEPOSITO, ...self::SALIERON, 'cancelado'],
+        'para_despachar' => [...self::EN_DEPOSITO, ...self::SALIERON, 'cancelado'],
         'en_camino' => ['para_despachar', 'en_camino', 'entregado'],
         'entregado' => ['en_camino', 'entregado'],
         'cancelado' => ['pendiente', 'cancelado'],
@@ -118,25 +121,28 @@ class Pedido extends Model
     /** Ya salió del depósito: sus productos y cantidades no se tocan más. */
     public function salio(): bool
     {
-        return in_array($this->getOriginal('estado'), self::DESCUENTAN, true);
+        return in_array($this->getOriginal('estado'), self::SALIERON, true);
     }
 
     /**
-     * Rehace las salidas de stock del pedido según su estado actual y le pone a cada producto su vencimiento.
-     * Cuando recién sale del depósito tiene que haber stock: nunca queda en negativo.
-     * Si ya había salido (tiene salidas registradas), esos cajones ya estaban descontados y no se vuelven a pedir.
-     * Se llama dentro de una transacción.
+     * Rehace la salida de stock del pedido según su estado y le pone a cada producto su vencimiento.
+     * El pedido descuenta desde que se carga (todos los estados menos cancelado) y tiene que haber stock para lo que
+     * suma: nunca queda en negativo. Lo que ya tenía descontado no se vuelve a pedir, así un cambio de estado no se
+     * traba por un ajuste de stock posterior.
+     * Se llama dentro de una transacción, después de guardar el pedido.
      */
     public function syncStock(?int $userId = null): void
     {
-        $yaHabiaSalido = $this->movimientos()->exists();
+        $clave = fn (StockMovimiento|PedidoItem $m) => $m->producto_id.'-'.$m->deposito_id;
+        $antes = $this->movimientos()->get()->groupBy($clave)->map(fn ($g) => -(int) $g->sum('cajones'));
         $this->movimientos()->delete();
 
-        // El vencimiento sale del lote que le toca (ver Stock::vencimientos); lo que ya salió conserva el suyo.
-        if (! $yaHabiaSalido) {
+        // El vencimiento sale del lote que le toca (ver Stock::vencimientos). Lo que ya salió conserva el suyo.
+        $estadoAnterior = $this->getPrevious()['estado'] ?? $this->estado;
+        if (! (in_array($estadoAnterior, self::SALIERON, true) && in_array($this->estado, self::SALIERON, true))) {
             $vence = Stock::vencimientos($this);
             foreach ($this->items()->get() as $item) {
-                $item->update(['vencimiento' => $vence[$item->producto_id.'-'.$item->deposito_id] ?? null]);
+                $item->update(['vencimiento' => $vence[$clave($item)] ?? null]);
             }
         }
 
@@ -145,13 +151,12 @@ class Pedido extends Model
         }
 
         $items = $this->items()->get();
-        if (! $yaHabiaSalido) {
-            Stock::exigir(
-                $items->groupBy(fn (PedidoItem $i) => $i->producto_id.'-'.$i->deposito_id)->map(fn ($g) => (int) $g->sum('cajones'))->all(),
-                'items',
-                'El pedido #'.str_pad((string) $this->id, 4, '0', STR_PAD_LEFT).' no puede salir: falta stock.',
-            );
-        }
+        $ahora = $items->groupBy($clave)->map(fn ($g) => (int) $g->sum('cajones'));
+        Stock::exigir(
+            $ahora->filter(fn (int $cajones, string $k) => $cajones > ($antes[$k] ?? 0))->all(),
+            'items',
+            'Falta stock para el pedido #'.str_pad((string) $this->id, 4, '0', STR_PAD_LEFT).'.',
+        );
 
         foreach ($items as $item) {
             $this->movimientos()->create([

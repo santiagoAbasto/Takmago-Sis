@@ -172,9 +172,6 @@ class PedidoController extends Controller
 
     private function form(?Pedido $pedido): Response
     {
-        $totales = Stock::totales();
-        $reservado = Stock::reservado($pedido?->id);
-
         return Inertia::render('sistema/pedidos/form', [
             'pedido' => $pedido,
             'productos' => $this->productos(),
@@ -186,9 +183,8 @@ class PedidoController extends Controller
             'camiones' => Pedido::query()->whereNotNull('camion')->distinct()->orderBy('camion')->pluck('camion'),
             'estados' => Pedido::ESTADOS,
             'transiciones' => Pedido::TRANSICIONES,
-            // Disponible = en depósito − reservado por otros pedidos que todavía no salieron.
-            'disponibles' => $totales->keys()->merge($reservado->keys())->unique()
-                ->mapWithKeys(fn ($k) => [$k => ($totales[$k] ?? 0) - ($reservado[$k] ?? 0)]),
+            // Disponible = en depósito, sin contar lo que ya descontó este mismo pedido (los demás ya descontaron lo suyo).
+            'disponibles' => Stock::totales(exceptoPedido: $pedido?->id),
             // Vencimiento del lote que le toca a este pedido en cada "producto-deposito" (Avícola).
             'vencimientos' => Stock::vencimientos($pedido),
         ]);

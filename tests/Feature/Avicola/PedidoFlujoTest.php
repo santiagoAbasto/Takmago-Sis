@@ -32,23 +32,26 @@ class PedidoFlujoTest extends TestCase
         $this->assertSame(10, Stock::totales()->first());
     }
 
-    public function test_un_pedido_pendiente_puede_reservar_mas_de_lo_que_hay(): void
+    public function test_un_pedido_pendiente_tampoco_se_carga_si_no_hay_stock(): void
     {
         $this->producir(10, '2026-12-01');
         $admin = $this->admin();
 
         $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 30, $admin->id))
-            ->assertSessionHasNoErrors();
+            ->assertSessionHasErrors('items');
 
-        $this->assertSame(30, Stock::reservado()->first());
+        $this->assertSame(0, Pedido::count());
+        $this->assertSame(10, Stock::totales()->first());
     }
 
-    public function test_si_a_un_pedido_le_falta_stock_la_hoja_no_se_despacha(): void
+    public function test_si_a_un_pedido_viejo_le_falta_stock_la_hoja_no_se_despacha(): void
     {
         $this->producir(50, '2026-12-01');
         $admin = $this->admin();
         $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('para_despachar', 30, $admin->id));
-        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('para_despachar', 30, $admin->id));
+        // Pedido cargado antes de que los pedidos descontaran al cargarse: todavía no descontó nada.
+        $viejo = Pedido::create([...collect($this->datosPedido('para_despachar', 30, $admin->id))->except('items')->all(), 'created_by' => $admin->id]);
+        $viejo->items()->createMany(collect($this->datosPedido('para_despachar', 30, $admin->id)['items'])->map(fn ($i) => collect($i)->except('vencimiento')->all())->all());
         $this->actingAs($admin)->post(route('sistema.hoja-ruta.store'), [
             'pedidos' => Pedido::pluck('id')->all(), 'deposito_id' => $this->deposito->id, 'fecha' => '2026-12-10',
         ]);
@@ -57,7 +60,7 @@ class PedidoFlujoTest extends TestCase
 
         $this->assertSame(['para_despachar'], Pedido::pluck('estado')->unique()->values()->all(), 'sale todo o nada');
         $this->assertSame('armada', HojaRuta::firstOrFail()->estado);
-        $this->assertSame(50, Stock::totales()->first());
+        $this->assertSame(20, Stock::totales()->first(), 'solo quedó descontado el pedido que se cargó con stock');
     }
 
     public function test_lo_que_salio_no_se_borra_ni_cambia_de_productos(): void
@@ -92,14 +95,17 @@ class PedidoFlujoTest extends TestCase
         $this->assertSame(-10, Stock::totales()->first());
     }
 
-    public function test_un_pedido_que_no_salio_se_borra(): void
+    public function test_un_pedido_que_no_salio_se_borra_y_devuelve_el_stock(): void
     {
+        $this->producir(100, '2026-12-01');
         $admin = $this->admin();
         $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 5, $admin->id));
+        $this->assertSame(95, Stock::totales()->first());
 
         $this->actingAs($admin)->delete(route('sistema.pedidos.destroy', Pedido::firstOrFail()))->assertRedirect(route('sistema.pedidos.index'));
 
         $this->assertSame(0, Pedido::count());
+        $this->assertSame(100, Stock::totales()->first());
     }
 
     public function test_los_estados_siguen_los_pasos_permitidos(): void
@@ -121,6 +127,7 @@ class PedidoFlujoTest extends TestCase
 
     public function test_no_se_usan_clientes_dados_de_baja_pero_los_pedidos_viejos_se_siguen_editando(): void
     {
+        $this->producir(100, '2026-12-01');
         $admin = $this->admin();
         $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 5, $admin->id));
         $this->cliente->update(['activo' => false]);
@@ -133,6 +140,7 @@ class PedidoFlujoTest extends TestCase
 
     public function test_vendedor_y_chofer_tienen_que_ser_usuarios_activos_del_rol_correcto(): void
     {
+        $this->producir(100, '2026-12-01');
         $admin = $this->admin();
         $chofer = $this->usuario(['hoja_ruta' => 'editar'], chofer: true);
 

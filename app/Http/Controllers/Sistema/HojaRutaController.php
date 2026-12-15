@@ -194,7 +194,8 @@ class HojaRutaController extends Controller
     {
         $this->autorizar($request->user(), $hojaRuta);
 
-        // Sale todo o nada: si a un pedido le falta stock, la hoja no se despacha y se avisa qué falta.
+        // Sale todo o nada. El stock ya lo descontaron los pedidos al cargarse; si algún pedido viejo todavía no lo
+        // había descontado y le falta, la hoja no se despacha y se avisa qué falta.
         try {
             DB::transaction(function () use ($hojaRuta, $request) {
                 $hojaRuta->update(['estado' => 'despachada']);
@@ -210,7 +211,7 @@ class HojaRutaController extends Controller
             return back();
         }
 
-        $this->toast('Hoja de ruta finalizada: los pedidos salieron del stock.');
+        $this->toast('Hoja de ruta finalizada: los pedidos están en camino.');
 
         return back();
     }

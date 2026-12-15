@@ -33,28 +33,28 @@ class StockTest extends TestCase
         );
     }
 
-    public function test_un_pedido_solo_descuenta_cuando_sale_del_deposito(): void
+    public function test_un_pedido_descuenta_desde_que_se_carga_y_devuelve_al_cancelarse(): void
     {
         $this->producir(100, '2026-12-01');
         $admin = $this->admin();
-        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 30, $admin->id));
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 30, $admin->id))->assertSessionHasNoErrors();
         $pedido = Pedido::firstOrFail();
         $clave = $this->producto->id.'-'.$this->deposito->id;
 
-        $this->assertSame(100, Stock::totales()[$clave], 'pendiente no descuenta');
-        $this->assertSame(30, Stock::reservado()[$clave], 'pero reserva');
+        $this->assertSame(70, Stock::totales()[$clave], 'pendiente ya descuenta');
 
         $this->actingAs($admin)->put(route('sistema.pedidos.update', $pedido), $this->datosPedido('para_despachar', 30, $admin->id));
         $this->actingAs($admin)->patch(route('sistema.hoja-ruta.estado', $pedido), ['estado' => 'en_camino']);
-        $this->assertSame(70, Stock::totales()[$clave]);
-        $this->assertArrayNotHasKey($clave, Stock::reservado()->all());
+        $this->assertSame(70, Stock::totales()[$clave], 'salir no vuelve a descontar');
 
         $this->actingAs($admin)->patch(route('sistema.hoja-ruta.estado', $pedido), ['estado' => 'para_despachar']);
-        $this->assertSame(100, Stock::totales()[$clave], 'si vuelve sin entregarse, el stock regresa');
+        $this->assertSame(70, Stock::totales()[$clave], 'si vuelve sin entregarse sigue descontado');
 
         $this->actingAs($admin)->put(route('sistema.pedidos.update', $pedido), $this->datosPedido('cancelado', 30, $admin->id));
-        $this->assertSame(100, Stock::totales()[$clave]);
-        $this->assertArrayNotHasKey($clave, Stock::reservado()->all(), 'cancelado no reserva');
+        $this->assertSame(100, Stock::totales()[$clave], 'cancelado devuelve el stock');
+
+        $this->actingAs($admin)->put(route('sistema.pedidos.update', $pedido), $this->datosPedido('pendiente', 30, $admin->id))->assertSessionHasNoErrors();
+        $this->assertSame(70, Stock::totales()[$clave], 'reactivado vuelve a descontar');
     }
 
     public function test_cada_lote_vence_cuatro_dias_despues_de_producirse(): void
@@ -79,13 +79,13 @@ class StockTest extends TestCase
         // #1 y #2 se reparten el lote del 1/12; a #3 ya le toca el del 3/12.
         $this->assertSame(['2026-12-05', '2026-12-05', '2026-12-07'], $vence());
 
-        // Al salir, #3 se lleva lo más viejo que hay en el depósito.
+        // Al salir, #3 sigue con el lote que le tocó: los anteriores ya se llevaron el del 1/12.
         $tercero = Pedido::orderByDesc('id')->firstOrFail();
         $this->actingAs($admin)->put(route('sistema.pedidos.update', $tercero), $this->datosPedido('en_camino', 5, $admin->id))->assertSessionHasNoErrors();
-        $this->assertSame('2026-12-05', $vence()[2]);
+        $this->assertSame('2026-12-07', $vence()[2]);
     }
 
-    public function test_borrar_un_pedido_o_sacarle_cajones_libera_lo_reservado(): void
+    public function test_borrar_un_pedido_o_sacarle_cajones_devuelve_el_stock(): void
     {
         $this->producir(100, '2026-12-01');
         $admin = $this->admin();
@@ -93,11 +93,12 @@ class StockTest extends TestCase
         $pedido = Pedido::firstOrFail();
         $clave = $this->producto->id.'-'.$this->deposito->id;
 
+        $this->assertSame(70, Stock::totales()[$clave]);
+
         $this->actingAs($admin)->put(route('sistema.pedidos.update', $pedido), $this->datosPedido('pendiente', 10, $admin->id));
-        $this->assertSame(10, Stock::reservado()[$clave]);
+        $this->assertSame(90, Stock::totales()[$clave]);
 
         $this->actingAs($admin)->delete(route('sistema.pedidos.destroy', $pedido));
-        $this->assertArrayNotHasKey($clave, Stock::reservado()->all());
         $this->assertSame(100, Stock::totales()[$clave]);
     }
 
@@ -112,11 +113,12 @@ class StockTest extends TestCase
         $this->assertSame(44, Stock::totales()->first());
     }
 
-    public function test_despachar_la_hoja_de_ruta_saca_los_pedidos_del_stock(): void
+    public function test_despachar_la_hoja_de_ruta_no_vuelve_a_descontar(): void
     {
         $this->producir(100, '2026-12-01');
         $admin = $this->admin();
         $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('para_despachar', 40, $admin->id));
+        $this->assertSame(60, Stock::totales()->first());
 
         $this->actingAs($admin)->post(route('sistema.hoja-ruta.store'), [
             'pedidos' => [Pedido::firstOrFail()->id], 'deposito_id' => $this->deposito->id, 'fecha' => '2026-12-10',
