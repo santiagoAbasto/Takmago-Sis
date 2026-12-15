@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Avicola;
 
+use App\Models\Deposito;
 use App\Models\HojaRuta;
 use App\Models\Pedido;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -11,6 +12,19 @@ use Tests\TestCase;
 class PantallasTest extends TestCase
 {
     use CreaAvicola, RefreshDatabase;
+
+    public function test_la_hoja_de_ruta_muestra_todos_los_depositos_aunque_esten_en_cero(): void
+    {
+        $this->crearBase();
+        $otro = Deposito::create(['nombre' => 'Moreno', 'tipo' => 'distribucion', 'lat' => -34.6, 'lng' => -58.8]);
+
+        $this->actingAs($this->admin())->get(route('sistema.hoja-ruta.index', ['fecha' => '2026-12-10']))
+            ->assertInertia(fn ($page) => $page
+                ->where('totalDia', 0)
+                ->has('tabsDeposito', 2)
+                ->where('tabsDeposito.0.nombre', $this->deposito->nombre)->where('tabsDeposito.0.total', 0)
+                ->where('tabsDeposito.1.nombre', $otro->nombre)->where('tabsDeposito.1.total', 0));
+    }
 
     public function test_todas_las_pantallas_abren(): void
     {

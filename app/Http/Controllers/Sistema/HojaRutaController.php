@@ -62,10 +62,11 @@ class HojaRutaController extends Controller
 
         return Inertia::render('sistema/hoja-ruta/index', [
             'filtros' => [...$f, 'fecha' => $fecha],
+            // Todos los depósitos, aunque ese día no tengan pedidos (muestran 0).
             'tabsDeposito' => $this->depositos()->map(fn ($d) => [
                 'id' => $d->id, 'nombre' => $d->nombre,
                 'total' => (clone $delDia)->whereHas('items', fn ($i) => $i->where('deposito_id', $d->id))->count(),
-            ])->filter(fn ($t) => $t['total'] > 0)->values(),
+            ])->values(),
             'totalDia' => (clone $delDia)->count(),
             'tabsChofer' => $choferes->map(fn ($c) => [
                 'id' => $c->id, 'nombre' => $c->name,
