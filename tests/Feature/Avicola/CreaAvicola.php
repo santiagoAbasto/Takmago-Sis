@@ -9,6 +9,7 @@ use App\Models\Producto;
 use App\Models\Role;
 use App\Models\StockMovimiento;
 use App\Models\User;
+use App\Support\Stock;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
 
@@ -61,13 +62,23 @@ trait CreaAvicola
         ]);
     }
 
-    /** @return array<string, mixed> */
-    protected function datosPedido(string $estado, int $cajones, int $vendedorId): array
+    /**
+     * Sin vencimiento, lo elige como el vendedor: el lote más viejo que alcanza (o el más viejo, si ninguno alcanza).
+     *
+     * @return array<string, mixed>
+     */
+    protected function datosPedido(string $estado, int $cajones, int $vendedorId, ?string $vencimiento = null): array
     {
+        $vencimiento ??= Sistema::Avicola->usar(function () use ($cajones) {
+            $lotes = collect(Stock::vencimientosEnStock()[$this->producto->id.'-'.$this->deposito->id] ?? []);
+
+            return ($lotes->first(fn ($l) => $l['disponibles'] >= $cajones) ?? $lotes->first())['vence'] ?? null;
+        });
+
         return [
             'cliente_id' => $this->cliente->id, 'vendedor_id' => $vendedorId, 'estado' => $estado,
             'fecha' => '2026-12-09 10:00', 'fecha_entrega' => '2026-12-10',
-            'items' => [['producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'cajones' => $cajones, 'vencimiento' => '2027-01-15']],
+            'items' => [['producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'cajones' => $cajones, 'vencimiento' => $vencimiento]],
         ];
     }
 }

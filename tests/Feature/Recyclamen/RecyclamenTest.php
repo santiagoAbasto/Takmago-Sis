@@ -6,6 +6,8 @@ use App\Enums\Sistema;
 use App\Models\Cliente;
 use App\Models\Deposito;
 use App\Models\HojaRuta;
+use App\Models\Insumo;
+use App\Models\InsumoMovimiento;
 use App\Models\Pedido;
 use App\Models\Producto;
 use App\Models\Role;
@@ -13,6 +15,7 @@ use App\Models\StockMovimiento;
 use App\Models\User;
 use App\Support\Stock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
@@ -96,18 +99,111 @@ class RecyclamenTest extends TestCase
         $this->assertSame(30, Sistema::Recyclamen->usar(fn () => Stock::totales()->first()));
     }
 
-    public function test_la_produccion_se_carga_en_pallets_de_3500_y_de_4000(): void
+    public function test_el_pallet_de_produccion_sale_de_las_medidas_del_producto(): void
     {
         $admin = $this->admin();
+        $total = fn () => (int) Sistema::Recyclamen->usar(fn () => StockMovimiento::sum('cajones'));
+
+        // 1 pallet = 28 paquetes de 125 = 3.500; más 1 paquete y 75 sueltas.
         $this->actingAs($admin)->post(route('sistema.produccion.store'), [
-            'producto_id' => $this->producto->id, 'turno' => 'manana', 'cajones' => 1, 'pallets_de' => ['3500' => 2, '4000' => 1],
+            'producto_id' => $this->producto->id, 'turno' => 'manana', 'pallets' => 2, 'cajones' => 1, 'unidades' => 75,
         ])->assertSessionHasNoErrors();
+        $this->assertSame(2 * 3500 + 125 + 75, $total());
 
-        $this->assertSame(2 * 3500 + 4000 + 125, (int) Sistema::Recyclamen->usar(fn () => StockMovimiento::sum('cajones')));
-
+        // Si en Configuración el pallet pasa a 32 paquetes, cada pallet suma 4.000.
+        Sistema::Recyclamen->usar(fn () => $this->producto->update(['cajones_por_pallet' => 32]));
         $this->actingAs($admin)->post(route('sistema.produccion.store'), [
-            'producto_id' => $this->producto->id, 'turno' => 'manana', 'pallets_de' => ['5000' => 1],
-        ])->assertSessionHasErrors('pallets_de');
+            'producto_id' => $this->producto->id, 'turno' => 'manana', 'pallets' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(7200 + 4000, $total());
+    }
+
+    public function test_editar_un_registro_de_produccion_guarda_el_total_en_unidades(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin)->post(route('sistema.produccion.store'), ['producto_id' => $this->producto->id, 'turno' => 'manana', 'unidades' => 16450]);
+        $registro = Sistema::Recyclamen->usar(fn () => StockMovimiento::firstOrFail());
+
+        // Así lo manda la ventana de edición: el total en unidades, no en paquetes.
+        $this->actingAs($admin)->put(route('sistema.produccion.update', ['movimiento' => $registro->id]), [
+            'producto_id' => $this->producto->id, 'turno' => 'manana', 'cajones' => 0, 'unidades' => 16000,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(16000, Sistema::Recyclamen->usar(fn () => $registro->fresh()?->cajones));
+    }
+
+    public function test_la_produccion_descuenta_los_insumos_por_pallet(): void
+    {
+        $admin = $this->admin();
+        $bolsas = Sistema::Recyclamen->usar(function () {
+            $insumo = Insumo::create(['codigo' => 'B17G', 'nombre' => 'Bolsas R17', 'categoria' => 'Pallets y bolsas', 'unidad' => 'unidades', 'descuento_automatico' => true]);
+            $insumo->productos()->attach($this->producto->id, ['por_pallet' => 28]);
+
+            return $insumo;
+        });
+        $saldo = fn () => (float) Sistema::Recyclamen->usar(fn () => InsumoMovimiento::query()->where('insumo_id', $bolsas->id)->sum('cantidad'));
+
+        // 1 pallet (28 paquetes) y 19 paquetes: una bolsa por paquete.
+        $this->actingAs($admin)->post(route('sistema.produccion.store'), [
+            'producto_id' => $this->producto->id, 'turno' => 'manana', 'pallets' => 1, 'cajones' => 19,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(-47.0, $saldo());
+
+        // Si se corrige a 2 pallets, se recalcula; si se borra, vuelve todo.
+        $registro = Sistema::Recyclamen->usar(fn () => StockMovimiento::firstOrFail());
+        $this->actingAs($admin)->put(route('sistema.produccion.update', ['movimiento' => $registro->id]), [
+            'producto_id' => $this->producto->id, 'turno' => 'manana', 'cajones' => 0, 'unidades' => 7000,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(-56.0, $saldo());
+
+        $this->actingAs($admin)->delete(route('sistema.produccion.destroy', ['movimiento' => $registro->id]));
+        $this->assertSame(0.0, $saldo());
+    }
+
+    public function test_la_migracion_carga_los_consumos_de_recyclamen_sobre_lo_que_ya_existe(): void
+    {
+        [$natural, $akd, $bolsas] = Sistema::Recyclamen->usar(fn () => [
+            Producto::create(['codigo' => 'R13NA', 'nombre' => 'R13 Natural', 'categoria' => 'natural', 'medida' => 'R13', 'cajones_por_pallet' => 28, 'maples_por_cajon' => 125]),
+            Insumo::create(['codigo' => 'AKD', 'nombre' => 'AKD', 'categoria' => 'Químicos', 'unidad' => 'litros']),
+            Insumo::create(['codigo' => 'B13G', 'nombre' => 'Bolsas R13 grandes', 'categoria' => 'Pallets y bolsas', 'unidad' => 'pallets']),
+        ]);
+        $migracion = require database_path('migrations/2026_12_16_150000_consumos_por_pallet_de_recyclamen.php');
+        $migracion->up();
+        $migracion->up(); // Se puede correr de nuevo sin duplicar nada.
+        (require database_path('migrations/2026_12_16_160000_bolsas_de_recyclamen_en_pallets.php'))->up();
+
+        $consumo = fn (Insumo $i, Producto $p) => DB::table('insumo_producto')->where('insumo_id', $i->id)->where('producto_id', $p->id)->value('por_pallet');
+        $this->assertEquals(1.4, $consumo($akd, $this->producto));
+        $this->assertEquals(1.4, $consumo($akd, $natural));
+        $this->assertTrue((bool) $akd->fresh()?->descuento_automatico);
+        // Bolsas: siguen en pallets (como en el Figma), sin consumo ni descuento hasta saber cuántas trae un pallet.
+        $this->assertNull($consumo($bolsas, $natural));
+        $this->assertSame('pallets', $bolsas->fresh()?->unidad);
+        $this->assertFalse((bool) $bolsas->fresh()?->descuento_automatico);
+        // El antiespumante no existía: se crea una sola vez, con su consumo en los dos productos.
+        $this->assertSame(1, DB::table('insumos')->where('codigo', 'ANT')->count());
+        $this->assertSame(2, DB::table('insumo_producto')->where('insumo_id', DB::table('insumos')->where('codigo', 'ANT')->value('id'))->count());
+    }
+
+    public function test_un_cliente_compartido_se_ve_y_recibe_pedidos_en_los_dos_sistemas(): void
+    {
+        $admin = $this->admin();
+        [$compartido, $propio] = Sistema::Avicola->usar(fn () => [
+            Cliente::create(['nombre' => 'Carrefour', 'compartido' => true]),
+            Cliente::create(['nombre' => 'Granja Avícola']),
+        ]);
+        $pedido = fn (Cliente $c) => $this->actingAs($admin)->post(route('sistema.pedidos.store'), [
+            'cliente_id' => $c->id, 'vendedor_id' => $admin->id, 'estado' => 'pendiente',
+            'fecha' => '2026-12-09 10:00', 'fecha_entrega' => '2026-12-10',
+            'items' => [['producto_id' => $this->producto->id, 'cajones' => 10]],
+        ]);
+
+        $this->assertSame(['Carrefour', 'Coto'], Sistema::Recyclamen->usar(fn () => Cliente::query()->orderBy('nombre')->pluck('nombre')->all()));
+        $pedido($compartido)->assertSessionHasNoErrors();
+        $pedido($propio)->assertSessionHasErrors('cliente_id');
+
+        // Con pedidos en Recyclamen, desde Avícola ya no se puede dejar de compartir.
+        $this->actingAs($admin)->put(route('sistema.config.clientes.update', ['sistema' => 'avicola', 'cliente' => $compartido->id]), ['nombre' => 'Carrefour', 'compartido' => false])
+            ->assertSessionHasErrors('compartido');
     }
 
     public function test_el_turno_noche_es_solo_de_recyclamen(): void

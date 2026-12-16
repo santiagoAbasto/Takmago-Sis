@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -49,29 +50,60 @@ class StockController extends Controller
         ]);
     }
 
-    /** "Editar stock": se carga el total real y se registra la diferencia como ajuste manual. */
+    /**
+     * "Editar stock": se carga lo que hay de verdad y se registra la diferencia como ajuste manual.
+     * Avícola manda la cantidad de cada lote (fecha de producción): la diferencia entra o sale de ese lote, así su
+     * vencimiento sigue bien para elegirlo en los pedidos. Sin lotes (Recyclamen) llega el total del depósito.
+     */
     public function ajustar(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'producto_id' => ['required', $this->existe('productos')],
             'deposito_id' => ['required', $this->existe('depositos')],
-            'cajones' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'cajones' => ['required_without:lotes', 'integer', 'min:0', 'max:1000000'],
+            'lotes' => ['sometimes', 'array', 'min:1'],
+            'lotes.*.fecha' => ['nullable', 'date', 'distinct'],
+            'lotes.*.cajones' => ['required', 'integer', 'min:0', 'max:1000000'],
         ]);
 
         DB::transaction(function () use ($data, $request) {
             // Se bloquea el producto: un despacho al mismo tiempo no puede cambiar el saldo entre la lectura y el ajuste.
             Producto::query()->lockForUpdate()->find($data['producto_id']);
-            $actual = (int) StockMovimiento::query()->where('producto_id', $data['producto_id'])->where('deposito_id', $data['deposito_id'])->sum('cajones');
+            $ajuste = fn (string $fecha, int $diferencia, ?string $lote = null) => StockMovimiento::create([
+                'producto_id' => $data['producto_id'],
+                'deposito_id' => $data['deposito_id'],
+                'fecha_produccion' => $fecha,
+                'lote' => $lote,
+                'cajones' => $diferencia,
+                'tipo' => 'ajuste',
+                'user_id' => $request->user()->id,
+            ]);
+            $hoy = Carbon::today()->toDateString();
 
-            if ($diferencia = $data['cajones'] - $actual) {
-                StockMovimiento::create([
-                    'producto_id' => $data['producto_id'],
-                    'deposito_id' => $data['deposito_id'],
-                    'fecha_produccion' => Carbon::today(),
-                    'cajones' => $diferencia,
-                    'tipo' => 'ajuste',
-                    'user_id' => $request->user()->id,
-                ]);
+            if (! isset($data['lotes'])) {
+                $actual = (int) StockMovimiento::query()->where('producto_id', $data['producto_id'])->where('deposito_id', $data['deposito_id'])->sum('cajones');
+                if ($diferencia = $data['cajones'] - $actual) {
+                    $ajuste($hoy, $diferencia);
+                }
+
+                return;
+            }
+
+            // Lo que hay en cada lote; el faltante (despachado de más) figura como un lote de hoy en negativo.
+            $actuales = Stock::lotes((int) $data['deposito_id'])->where('producto_id', (int) $data['producto_id'])->pluck('cajones', 'fecha');
+
+            foreach ($data['lotes'] as $i => $lote) {
+                // Sin fecha: lote nuevo de hoy (el producto no tenía stock en el depósito).
+                $fecha = isset($lote['fecha']) ? Carbon::parse($lote['fecha'])->toDateString() : $hoy;
+
+                if ($fecha !== $hoy && ! $actuales->has($fecha)) {
+                    throw ValidationException::withMessages(["lotes.$i.cajones" => 'El lote del '.Carbon::parse($fecha)->format('d/m').' ya no está en stock: volvé a abrir la edición.']);
+                }
+
+                if ($diferencia = $lote['cajones'] - (int) ($actuales[$fecha] ?? 0)) {
+                    // Lo que sobra entra a ese lote; lo que falta sale de ese lote y no del más viejo.
+                    $ajuste($fecha, $diferencia, $diferencia < 0 ? $fecha : null);
+                }
             }
         });
         $this->toast('Stock actualizado.');
@@ -92,7 +124,6 @@ class StockController extends Controller
                 ->groupBy('insumo_id')->map(fn ($g) => $g->max('ultimo_id'))->values())
             ->with('user:id,name')->get()
             ->map(fn ($m) => ['insumo_id' => $m->insumo_id, 'fecha' => $m->created_at->toIso8601String(), 'tipo' => $m->tipo, 'detalle' => match (true) {
-                $m->pedido_id !== null => 'Automático · pedido #'.str_pad((string) $m->pedido_id, 4, '0', STR_PAD_LEFT),
                 $m->stock_movimiento_id !== null => 'Automático · producción',
                 default => $m->user?->name,
             }]);

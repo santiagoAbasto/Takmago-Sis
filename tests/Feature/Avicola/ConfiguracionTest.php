@@ -81,6 +81,21 @@ class ConfiguracionTest extends TestCase
         ])->assertSessionHasErrors('codigo');
     }
 
+    public function test_el_insumo_guarda_su_consumo_por_pallet_en_cada_producto(): void
+    {
+        $admin = $this->admin();
+        $producto = Producto::create(['codigo' => 'B1', 'nombre' => 'Blanco 1', 'categoria' => 'blanco', 'cajones_por_pallet' => 24]);
+
+        $this->actingAs($admin)->post(route('sistema.config.insumos.store'), [
+            'nombre' => 'Cartón violeta', 'categoria' => 'Maples', 'unidad' => 'unidades',
+            'productos' => [$producto->id], 'consumos' => [$producto->id => 2880], 'descuento_automatico' => true,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(2880.0, (float) Insumo::query()->firstOrFail()->productos()->firstOrFail()->getRelationValue('pivot')?->getAttribute('por_pallet'));
+        $this->actingAs($admin)->get(route('sistema.config.insumos.index'))
+            ->assertInertia(fn ($page) => $page->where('insumos.0.consumos.'.$producto->id, 2880)->where('insumos.0.descuento_automatico', true)->etc());
+    }
+
     public function test_solo_ver_no_permite_cambiar_la_configuracion(): void
     {
         $lector = $this->usuario(['productos' => 'ver']);

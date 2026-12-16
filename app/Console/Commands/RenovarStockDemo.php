@@ -102,8 +102,11 @@ class RenovarStockDemo extends Command
             $lotes++;
         }
 
-        // 4. Los pedidos abiertos descuentan con la regla nueva (y toman el vencimiento del lote que les toca).
-        foreach ($pendientes as $pedido) {
+        // 4. Los pedidos que siguen en el depósito (y los que todavía no habían descontado) toman el vencimiento
+        //    del lote de ayer, porque los lotes viejos ya no están, y descuentan con la regla nueva.
+        $vence = $sistema->vencimientos() ? $hoy->copy()->subDay()->addDays(Sistema::DIAS_VENCIMIENTO)->toDateString() : null;
+        foreach (Pedido::query()->whereIn('estado', Pedido::EN_DEPOSITO)->get()->merge($pendientes)->unique('id') as $pedido) {
+            $pedido->items()->update(['vencimiento' => $vence]);
             $pedido->syncStock($usuario);
         }
 

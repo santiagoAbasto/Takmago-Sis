@@ -37,6 +37,7 @@ Route::middleware('auth')->group(function () {
                 Route::put('hoja-ruta/{hojaRuta}', [Sistema\HojaRutaController::class, 'update'])->name('hoja-ruta.update');
                 Route::post('hoja-ruta/{hojaRuta}/recalcular', [Sistema\HojaRutaController::class, 'recalcular'])->name('hoja-ruta.recalcular');
                 Route::post('hoja-ruta/{hojaRuta}/despachar', [Sistema\HojaRutaController::class, 'despachar'])->name('hoja-ruta.despachar');
+                Route::post('hoja-ruta/{hojaRuta}/cancelar', [Sistema\HojaRutaController::class, 'cancelar'])->name('hoja-ruta.cancelar');
                 Route::patch('hoja-ruta/pedidos/{pedido}/estado', [Sistema\HojaRutaController::class, 'estado'])->name('hoja-ruta.estado');
             });
 

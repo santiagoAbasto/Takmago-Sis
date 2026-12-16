@@ -49,7 +49,12 @@ abstract class Controller
      */
     private function delSistema(Exists|Unique $regla, string $tabla): Exists|Unique
     {
-        return in_array($tabla, self::DEL_SISTEMA, true) ? $regla->where('sistema', $this->sistema()->value) : $regla;
+        return match (true) {
+            // Un cliente compartido vale en todos los sistemas.
+            $tabla === 'clientes' => $regla->where(fn ($q) => $q->where('sistema', $this->sistema()->value)->orWhere('compartido', true)),
+            in_array($tabla, self::DEL_SISTEMA, true) => $regla->where('sistema', $this->sistema()->value),
+            default => $regla,
+        };
     }
 
     protected function toast(string $message, string $type = 'success'): void

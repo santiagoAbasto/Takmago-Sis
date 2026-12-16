@@ -14,7 +14,7 @@ import {
     ZoomControl,
 } from 'react-leaflet';
 import { Icono } from '@/components/takmago/icono';
-import { Boton, Encabezado, Tarjeta } from '@/components/takmago/ui';
+import { Boton, Confirmar, Encabezado, Tarjeta } from '@/components/takmago/ui';
 import { sumar, unir, useSistema } from '@/lib/sistema';
 import type { Sistema } from '@/lib/sistema';
 import type { Cantidad, Cliente, Opcion, Producto } from '@/lib/takmago';
@@ -51,7 +51,7 @@ type Ruta = {
 type Hoja = {
     id: number;
     fecha: string;
-    estado: 'armada' | 'despachada';
+    estado: 'armada' | 'despachada' | 'cancelada';
     chofer_id: number | null;
     camion: string | null;
     created_at: string;
@@ -620,7 +620,10 @@ export default function HojaRutaShow({
     const sistema = useSistema();
     const editable =
         auth.user.permisos.hoja_ruta === 'editar' && !auth.user.es_chofer;
-    const despachada = hoja.estado === 'despachada';
+    // Despachada o cancelada, la hoja ya no se reordena ni se despacha.
+    const despachada = hoja.estado !== 'armada';
+    const cancelada = hoja.estado === 'cancelada';
+    const [cancelar, setCancelar] = useState(false);
     const deposito = hoja.deposito;
     const ruta = rutaDe(hoja);
     const est = totales(ruta);
@@ -714,9 +717,19 @@ export default function HojaRutaShow({
                                     )
                                 }
                             >
-                                {despachada
-                                    ? 'Finalizada'
-                                    : 'Confirmar y despachar'}
+                                {cancelada
+                                    ? 'Cancelada'
+                                    : despachada
+                                      ? 'Finalizada'
+                                      : 'Confirmar y despachar'}
+                            </Boton>
+                        )}
+                        {editable && !cancelada && (
+                            <Boton
+                                variante="secundario"
+                                onClick={() => setCancelar(true)}
+                            >
+                                Cancelar hoja de ruta
                             </Boton>
                         )}
                     </span>
@@ -1005,6 +1018,15 @@ export default function HojaRutaShow({
                     </Tarjeta>
                 </div>
             </div>
+            <Confirmar
+                abierto={cancelar}
+                onCerrar={() => setCancelar(false)}
+                titulo={`Cancelar la hoja HR-${String(hoja.id).padStart(4, '0')}`}
+                texto="Los pedidos sin entregar vuelven a «Listo para entregar», sin hoja, y si ya habían salido el stock vuelve al depósito. Lo entregado queda como está."
+                accion={hojaRuta.cancelar({ hojaRuta: hoja.id })}
+                confirmar="Cancelar la hoja"
+                cerrar="Volver"
+            />
         </>
     );
 }

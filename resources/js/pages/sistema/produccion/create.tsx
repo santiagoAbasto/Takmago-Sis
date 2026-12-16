@@ -9,7 +9,7 @@ import {
     Tarjeta,
     TarjetaTitulo,
 } from '@/components/takmago/ui';
-import { useSistema } from '@/lib/sistema';
+import { cantidad, juntar, texto, useSistema } from '@/lib/sistema';
 import type { Categoria, Producto, Turno } from '@/lib/takmago';
 import { etiquetaProducto, fmt } from '@/lib/takmago';
 import { cn } from '@/lib/utils';
@@ -88,8 +88,6 @@ export default function ProduccionCreate({
         cajones: 0,
         pallets: 0,
         unidades: 0,
-        // Recyclamen: pallets de 3500 y de 4000 unidades.
-        pallets_de: {} as Record<string, number>,
     });
     const grupos = porUnidad
         ? sistema.medidas.map((m) => ({
@@ -101,25 +99,35 @@ export default function ProduccionCreate({
               lista: productos.filter((p) => p.categoria === g.categoria),
           }));
     const vacio = porUnidad
-        ? !data.cajones &&
-          !data.unidades &&
-          !Object.values(data.pallets_de).some(Boolean)
+        ? !data.cajones && !data.unidades && !data.pallets
         : !data.cajones && !data.pallets;
     const bulto = sistema.unidades.bulto[1];
     const elegido = productos.find((p) => p.id === data.producto_id);
+    // Los contadores se suman (1 pallet + 3 paquetes + 40 sueltas): el total muestra lo que se va a registrar.
+    const total = elegido
+        ? juntar(
+              sistema,
+              {
+                  pallets: data.pallets,
+                  bultos: data.cajones,
+                  unidades: data.unidades,
+              },
+              elegido,
+          )
+        : 0;
+    const totalEnCuenta = cantidad(
+        sistema,
+        sistema.unidades.cuenta === 'bulto' ? 'bulto' : 'unidad',
+        total,
+    );
+    const totalPartido = texto(sistema, total, elegido, { pallets: true });
     const editable = auth.user.permisos.produccion === 'editar';
 
     const registrar = () => {
         post(produccion.store.url(), {
             preserveScroll: true,
             onSuccess: () =>
-                reset(
-                    'producto_id',
-                    'cajones',
-                    'pallets',
-                    'unidades',
-                    'pallets_de',
-                ),
+                reset('producto_id', 'cajones', 'pallets', 'unidades'),
         });
     };
 
@@ -224,7 +232,7 @@ export default function ProduccionCreate({
                                 <TarjetaTitulo
                                     sinRelleno
                                     titulo="2. ¿Cuántas unidades armaste?"
-                                    bajada={`Completá este, el de ${bulto} o los de pallets.`}
+                                    bajada={`Las sueltas que no completan un ${sistema.unidades.bulto[0]}. Se suman a lo demás.`}
                                 />
                                 <Contador
                                     valor={data.unidades}
@@ -242,7 +250,7 @@ export default function ProduccionCreate({
                                 <TarjetaTitulo
                                     sinRelleno
                                     titulo={`2. ¿Cuántos ${bulto} armaste?`}
-                                    bajada="Completá este, el de unidades o los de pallets."
+                                    bajada="Los que no completan un pallet. Se suman a lo demás."
                                 />
                                 <Contador
                                     valor={data.cajones}
@@ -251,29 +259,25 @@ export default function ProduccionCreate({
                                     rapidos={[1, 2, 5, 10]}
                                 />
                             </Tarjeta>
-                            {sistema.palletsDeUnidades.map((tamano) => (
-                                <Tarjeta
-                                    key={tamano}
-                                    className="space-y-5 p-4 sm:p-6"
-                                >
-                                    <TarjetaTitulo
-                                        sinRelleno
-                                        titulo={`2. ¿Cuántos pallets de ${fmt(tamano)} armaste?`}
-                                        bajada={`Cada pallet suma ${fmt(tamano)} unidades.`}
-                                    />
-                                    <Contador
-                                        valor={data.pallets_de[tamano] ?? 0}
-                                        onChange={(v) =>
-                                            setData('pallets_de', {
-                                                ...data.pallets_de,
-                                                [tamano]: v,
-                                            })
-                                        }
-                                        unidad="pallets"
-                                        rapidos={[1, 2, 5, 10]}
-                                    />
-                                </Tarjeta>
-                            ))}
+                            <Tarjeta className="space-y-5 p-4 sm:p-6">
+                                <TarjetaTitulo
+                                    sinRelleno
+                                    titulo="2. ¿Cuántos pallets armaste?"
+                                    // El tamaño sale del producto (Configuración → Productos): hoy 28 paquetes de 125.
+                                    bajada={
+                                        elegido?.cajones_por_pallet &&
+                                        elegido.maples_por_cajon
+                                            ? `Cada pallet suma ${fmt(elegido.cajones_por_pallet * elegido.maples_por_cajon)} unidades (${elegido.cajones_por_pallet} ${bulto} de ${elegido.maples_por_cajon}).`
+                                            : 'Elegí el producto: el pallet sale de sus medidas.'
+                                    }
+                                />
+                                <Contador
+                                    valor={data.pallets}
+                                    onChange={(v) => setData('pallets', v)}
+                                    unidad="pallets"
+                                    rapidos={[1, 2, 5, 10]}
+                                />
+                            </Tarjeta>
                         </>
                     ) : (
                         <>
@@ -281,7 +285,7 @@ export default function ProduccionCreate({
                                 <TarjetaTitulo
                                     sinRelleno
                                     titulo="2. ¿Cuántos cajones armaste?"
-                                    bajada="Completá este o el de pallets."
+                                    bajada="Los que no completan un pallet. Se suman a los pallets."
                                 />
                                 <Contador
                                     valor={data.cajones}
@@ -299,7 +303,7 @@ export default function ProduccionCreate({
                                 <TarjetaTitulo
                                     sinRelleno
                                     titulo="2. ¿Cuántos pallets armaste?"
-                                    bajada="Completá este o el de cajones."
+                                    bajada="Pallets completos. Se suman a los cajones."
                                 />
                                 <Contador
                                     valor={data.pallets}
@@ -311,6 +315,18 @@ export default function ProduccionCreate({
                         </>
                     )}
                 </div>
+                {total > 0 && (
+                    <p
+                        aria-live="polite"
+                        className="text-right text-[15px] leading-5 text-grafito"
+                    >
+                        Total a registrar:{' '}
+                        <strong className="font-semibold text-tinta">
+                            {totalEnCuenta}
+                        </strong>
+                        {totalPartido !== totalEnCuenta && ` (${totalPartido})`}
+                    </p>
+                )}
                 {errors.cajones && (
                     <p className="text-[13px] text-red-700">{errors.cajones}</p>
                 )}
@@ -326,7 +342,6 @@ export default function ProduccionCreate({
                                         'cajones',
                                         'pallets',
                                         'unidades',
-                                        'pallets_de',
                                     )
                                 }
                                 className="h-12 w-full cursor-pointer rounded-lg border border-borde bg-white text-[13px] leading-[17px] font-medium text-grafito hover:bg-cabecera sm:w-40"

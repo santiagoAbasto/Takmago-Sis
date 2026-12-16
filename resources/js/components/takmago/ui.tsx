@@ -846,6 +846,8 @@ export function Confirmar({
     texto,
     accion,
     confirmar = 'Eliminar',
+    cerrar = 'Cancelar',
+    motivo: pideMotivo,
 }: {
     abierto: boolean;
     onCerrar: () => void;
@@ -853,8 +855,12 @@ export function Confirmar({
     texto: ReactNode;
     accion: RouteDefinition<'delete' | 'post' | 'put' | 'patch'>;
     confirmar?: string;
+    cerrar?: string;
+    /** Con texto, pide un motivo obligatorio con esa etiqueta y lo manda como `motivo`. */
+    motivo?: string;
 }) {
     const [enviando, setEnviando] = useState(false);
+    const [motivo, setMotivo] = useState('');
 
     return (
         <Dialog open={abierto} onOpenChange={(v) => !v && onCerrar()}>
@@ -865,16 +871,32 @@ export function Confirmar({
                 <DialogDescription className="mt-2 text-[14px] leading-5 text-tinta-2">
                     {texto}
                 </DialogDescription>
+                {pideMotivo && (
+                    <label className="mt-4 block">
+                        <span className="mb-2 block text-[14px] leading-[19px] font-medium text-tinta">
+                            {pideMotivo}
+                        </span>
+                        <textarea
+                            value={motivo}
+                            onChange={(e) => setMotivo(e.target.value)}
+                            maxLength={500}
+                            rows={3}
+                            autoFocus
+                            className={cn(INPUT, 'h-auto py-2.5')}
+                        />
+                    </label>
+                )}
                 <div className="mt-6 flex justify-end gap-3">
                     <Boton variante="secundario" onClick={onCerrar}>
-                        Cancelar
+                        {cerrar}
                     </Boton>
                     <Boton
-                        disabled={enviando}
+                        disabled={enviando || (!!pideMotivo && !motivo.trim())}
                         className="h-[35px] bg-red-700 text-[13px] hover:bg-red-800"
                         onClick={() =>
                             router.visit(accion.url, {
                                 method: accion.method,
+                                data: pideMotivo ? { motivo } : {},
                                 preserveScroll: true,
                                 onStart: () => setEnviando(true),
                                 onFinish: () => {

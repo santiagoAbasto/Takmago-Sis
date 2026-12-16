@@ -600,14 +600,18 @@ export default function HojaRutaIndex(props: Props) {
                                     <span
                                         className={cn(
                                             'inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold',
-                                            h.estado === 'despachada'
-                                                ? 'bg-cabecera text-grafito'
-                                                : 'bg-verde-50 text-verde-texto',
+                                            h.estado === 'armada'
+                                                ? 'bg-verde-50 text-verde-texto'
+                                                : h.estado === 'cancelada'
+                                                  ? 'bg-red-50 text-red-700'
+                                                  : 'bg-cabecera text-grafito',
                                         )}
                                     >
-                                        {h.estado === 'despachada'
-                                            ? 'Finalizada'
-                                            : 'Armada'}
+                                        {h.estado === 'armada'
+                                            ? 'Armada'
+                                            : h.estado === 'cancelada'
+                                              ? 'Cancelada'
+                                              : 'Finalizada'}
                                     </span>
                                 </Td>
                                 <Td className="pr-5 text-right">

@@ -17,17 +17,17 @@ use Illuminate\Support\Str;
  * @property string $categoria
  * @property string $unidad
  * @property float|null $stock_minimo
- * @property bool $descuento_automatico
  * @property bool $activo
+ * @property bool $descuento_automatico
  */
-#[Fillable(['codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'descuento_automatico', 'activo'])]
+#[Fillable(['codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'activo', 'descuento_automatico'])]
 class Insumo extends Model
 {
     use DelSistema;
 
     protected function casts(): array
     {
-        return ['activo' => 'boolean', 'stock_minimo' => 'float', 'descuento_automatico' => 'boolean'];
+        return ['activo' => 'boolean', 'descuento_automatico' => 'boolean', 'stock_minimo' => 'float'];
     }
 
     /**
@@ -57,24 +57,13 @@ class Insumo extends Model
     }
 
     /**
-     * Producto terminado en el que se usa. Ninguno: se usa en todos.
+     * Producto terminado en el que se usa (ninguno: se usa en todos), con cuánto lleva por pallet (por_pallet).
      *
      * @return BelongsToMany<Producto, $this>
      */
     public function productos(): BelongsToMany
     {
-        return $this->belongsToMany(Producto::class);
-    }
-
-    /**
-     * Cuánto lleva de este insumo un cajón (Avícola) o un paquete (Recyclamen) de cada producto (pivot `cantidad`).
-     * Solo se descuenta si el insumo tiene el descuento automático prendido.
-     *
-     * @return BelongsToMany<Producto, $this>
-     */
-    public function consumos(): BelongsToMany
-    {
-        return $this->belongsToMany(Producto::class, 'insumo_consumos')->withPivot('cantidad');
+        return $this->belongsToMany(Producto::class)->withPivot('por_pallet');
     }
 
     /** @return HasMany<InsumoMovimiento, $this> */

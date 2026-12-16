@@ -6,12 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Models\Cliente;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
+use App\Models\Producto;
 use App\Support\Stock;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -26,10 +29,12 @@ class PedidoController extends Controller
             'cliente' => ['nullable', 'integer'],
             'vendedor' => ['nullable', 'integer'],
             'camion' => ['nullable', 'string', 'max:20'],
+            'eliminados' => ['nullable', 'in:1'],
         ]);
         $dias = $f['dias'] ?? '7';
 
-        $base = Pedido::query()
+        // «Eliminados» muestra los borrados, con quién y por qué (el borrado es lógico).
+        $base = Pedido::query()->when($f['eliminados'] ?? null, fn ($q) => $q->onlyTrashed())
             ->when(! in_array($dias, ['todos', 'recientes'], true), fn ($q) => $q->where('fecha', '>=', Carbon::today()->subDays((int) $dias - 1)))
             ->when($f['q'] ?? null, function ($q, $texto) {
                 $numero = (int) ltrim($texto, '#0');
@@ -49,7 +54,7 @@ class PedidoController extends Controller
         $filtrado = (clone $base)->when($f['deposito'] ?? null, fn ($q, $id) => $q->whereHas('items', fn ($i) => $i->where('deposito_id', $id)));
 
         $pedidos = (clone $filtrado)
-            ->with(['cliente:id,nombre,tipo', 'vendedor:id,name', 'items:id,pedido_id,producto_id,cajones'])
+            ->with(['cliente:id,nombre,tipo', 'vendedor:id,name', 'items:id,pedido_id,producto_id,cajones', 'historial.user:id,name'])
             // "Más reciente": todos los pedidos, primero el último que se cargó.
             ->when($dias === 'recientes', fn ($q) => $q->latest('created_at'))
             // Si no, por número de pedido, el más nuevo arriba.
@@ -89,7 +94,7 @@ class PedidoController extends Controller
 
     public function edit(Pedido $pedido): Response
     {
-        return $this->form($pedido->load(['items', 'creador:id,name']));
+        return $this->form($pedido->load(['items', 'creador:id,name', 'historial.user:id,name']));
     }
 
     public function store(Request $request): RedirectResponse
@@ -108,15 +113,15 @@ class PedidoController extends Controller
         return back();
     }
 
-    public function destroy(Pedido $pedido): RedirectResponse
+    /** Borrado lógico, con motivo: queda cancelado (el stock vuelve al depósito) y se ve en «Eliminados». */
+    public function destroy(Request $request, Pedido $pedido): RedirectResponse
     {
-        if ($pedido->salio()) {
-            $this->toast('Este pedido ya salió del depósito y no se puede borrar. Si volvió sin entregarse, pasalo a «Listo para entregar» y después cancelalo.', 'error');
+        $data = $request->validate(['motivo' => ['required', 'string', 'max:500']], ['motivo.required' => 'Contá por qué se elimina el pedido.']);
 
-            return back();
-        }
-
-        $pedido->delete();
+        DB::transaction(function () use ($pedido, $data, $request) {
+            $pedido->anular('eliminado', $data['motivo'], $request->user()->id);
+            $pedido->delete();
+        });
         $this->toast('Pedido eliminado.');
 
         return to_route('sistema.pedidos.index');
@@ -135,6 +140,7 @@ class PedidoController extends Controller
         // Lo que ya salió del depósito conserva sus productos: solo cambian los datos generales y el estado.
         $salio = $pedido->salio();
         $items = $pedido->exists ? $pedido->items()->get() : collect();
+        $cancela = $request->input('estado') === 'cancelado' && $pedido->getOriginal('estado') !== 'cancelado';
 
         // Con un solo depósito el pedido no elige de dónde sale: todo sale de ahí.
         if ($unico = $this->depositoUnico()) {
@@ -155,23 +161,35 @@ class PedidoController extends Controller
             'items.*.producto_id' => ['required', $this->activo('productos', ...$items->pluck('producto_id'))],
             'items.*.deposito_id' => ['required', $this->activo('depositos', ...$items->pluck('deposito_id'))],
             'items.*.cajones' => ['required', 'integer', 'min:1', 'max:100000'],
+            'items.*.vencimiento' => ['nullable', 'date'],
+            // Cancelar pide siempre un motivo; queda en el historial con quién lo hizo.
+            'motivo' => [Rule::requiredIf($cancela), 'nullable', 'string', 'max:500'],
         ], [
+            'motivo.required' => 'Contá por qué se cancela el pedido.',
             'items.required' => 'Agregá al menos un producto.',
             'items.*.cajones.min' => 'La cantidad tiene que ser mayor a cero.',
-            'estado.in' => 'Ese cambio de estado no está permitido: lo que salió del depósito no se cancela, lo finalizado solo vuelve a «En camino» y lo cancelado se reactiva como «Pendiente».',
+            'estado.in' => 'Ese cambio de estado no está permitido: lo finalizado solo vuelve a «En camino» o se cancela, y lo cancelado se reactiva como «Pendiente».',
             'vendedor_id.in' => 'Elegí un vendedor activo.',
             'chofer_id.in' => 'Elegí un chofer activo.',
         ]);
 
-        DB::transaction(function () use ($pedido, $data, $request, $salio) {
-            $pedido->fill(collect($data)->except('items')->all())->save();
+        if (! $salio) {
+            $data['items'] = $this->conVencimiento($data['items'], $pedido, $items);
+        }
+
+        DB::transaction(function () use ($pedido, $data, $request, $salio, $cancela) {
+            $pedido->fill(collect($data)->except(['items', 'motivo'])->all())->save();
 
             if (! $salio) {
                 $pedido->items()->delete();
                 $pedido->items()->createMany($data['items']);
             }
 
-            $pedido->syncStock($request->user()->id);
+            if ($cancela) {
+                $pedido->anular('cancelado', $data['motivo'], $request->user()->id);
+            } else {
+                $pedido->syncStock($request->user()->id);
+            }
         });
 
         return $pedido;
@@ -185,6 +203,47 @@ class PedidoController extends Controller
         $falta
             ? $this->toast($mensaje.' Ojo: no alcanza el stock, '.Stock::textoFaltantes($falta).'. Quedó cargado igual y marcado en el listado.', 'warning')
             : $this->toast($mensaje);
+    }
+
+    /**
+     * El vencimiento se elige entre los lotes que hay en stock de ese producto y depósito (Avícola), y es obligatorio
+     * si hay alguno. Un pedido que se edita puede conservar el que ya tenía aunque ese lote se haya terminado.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @param  Collection<int, PedidoItem>  $guardados
+     * @return array<int, array<string, mixed>>
+     */
+    private function conVencimiento(array $items, Pedido $pedido, Collection $guardados): array
+    {
+        if (! $this->sistema()->vencimientos()) {
+            return array_map(fn ($it) => [...$it, 'vencimiento' => null], $items);
+        }
+
+        $enStock = Stock::vencimientosEnStock($pedido->id);
+        $codigos = Producto::query()->pluck('codigo', 'id');
+        $errores = [];
+
+        foreach ($items as $i => $it) {
+            $clave = $it['producto_id'].'-'.$it['deposito_id'];
+            $vence = isset($it['vencimiento']) ? Carbon::parse($it['vencimiento'])->toDateString() : null;
+            $posibles = collect($enStock[$clave] ?? [])->pluck('vence')
+                ->merge($guardados->where('producto_id', $it['producto_id'])->where('deposito_id', $it['deposito_id'])
+                    ->map(fn (PedidoItem $g) => $g->vencimiento?->toDateString())->filter());
+
+            if ($vence === null && $posibles->isNotEmpty()) {
+                $errores["items.$i.vencimiento"] = "Elegí el vencimiento de {$codigos[$it['producto_id']]}.";
+            } elseif ($vence !== null && ! $posibles->contains($vence)) {
+                $errores["items.$i.vencimiento"] = "{$codigos[$it['producto_id']]} no tiene stock que venza el ".Carbon::parse($vence)->format('d/m/Y').': elegí otro vencimiento.';
+            }
+
+            $items[$i]['vencimiento'] = $vence;
+        }
+
+        if ($errores) {
+            throw ValidationException::withMessages($errores);
+        }
+
+        return $items;
     }
 
     private function form(?Pedido $pedido): Response
@@ -202,8 +261,8 @@ class PedidoController extends Controller
             'transiciones' => Pedido::TRANSICIONES,
             // Disponible = en depósito, sin contar lo que ya descontó este mismo pedido (los demás ya descontaron lo suyo).
             'disponibles' => Stock::totales(exceptoPedido: $pedido?->id),
-            // Vencimiento del lote que le toca a este pedido en cada "producto-deposito" (Avícola).
-            'vencimientos' => Stock::vencimientos($pedido),
+            // Vencimientos en stock para elegir en cada "producto-deposito", con sus cajones libres (Avícola).
+            'vencimientos' => Stock::vencimientosEnStock($pedido?->id),
         ]);
     }
 }

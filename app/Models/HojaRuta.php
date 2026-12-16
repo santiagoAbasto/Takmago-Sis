@@ -16,7 +16,7 @@ use Illuminate\Support\Carbon;
  * @property int $deposito_id
  * @property int|null $chofer_id
  * @property string|null $camion
- * @property string $estado
+ * @property string $estado armada | despachada | cancelada
  * @property int $created_by
  * @property array{paradas: list<int|null>, geometria: list<array{float, float}>, cortes: list<int>, tramos: list<array{metros: int, segundos: int}>, motor: 'osrm'|'recta', calculada: string}|null $ruta recorrido por calles (null: sin calcular; ver App\Support\Ruteo)
  * @property list<array{tramo: int, lat: float, lng: float}>|null $desvios puntos por los que tiene que pasar cada tramo

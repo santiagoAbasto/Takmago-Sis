@@ -48,6 +48,7 @@ class SeguridadTest extends TestCase
 
         $this->actingAs($chofer)->get(route('sistema.hoja-ruta.show', $hoja))->assertForbidden();
         $this->actingAs($chofer)->post(route('sistema.hoja-ruta.despachar', $hoja))->assertForbidden();
+        $this->actingAs($chofer)->post(route('sistema.hoja-ruta.cancelar', $hoja))->assertForbidden();
         $this->actingAs($otro)->get(route('sistema.hoja-ruta.show', $hoja))->assertOk();
     }
 

@@ -96,16 +96,6 @@ enum Sistema: string
         };
     }
 
-    /**
-     * Pallets de tamaño fijo, en unidades, que se cargan en Producto terminado (Recyclamen arma de 3.500 y de 4.000).
-     *
-     * @return list<int>
-     */
-    public function palletsDeUnidades(): array
-    {
-        return $this === self::Recyclamen ? [3500, 4000] : [];
-    }
-
     /** "cajones" o "unidades": en qué se guardan las cantidades. */
     public function unidadDeConteo(): string
     {
@@ -118,17 +108,6 @@ enum Sistema: string
     public function multiDeposito(): bool
     {
         return $this === self::Avicola;
-    }
-
-    /**
-     * Cuándo se descuentan solos los insumos que tienen el descuento automático: Recyclamen al cargar la
-     * producción (se gastan al fabricar el maple) y Avícola al cargar el pedido (se gastan al armarlo).
-     *
-     * @return 'produccion'|'pedido'
-     */
-    public function descuentaInsumosAl(): string
-    {
-        return $this === self::Recyclamen ? 'produccion' : 'pedido';
     }
 
     /** Días que dura un lote desde que entra al stock (Avícola). */
@@ -186,12 +165,10 @@ enum Sistema: string
             'secciones' => $this->secciones(),
             'turnos' => $this->turnos(),
             'unidades' => $this->unidades(),
-            'palletsDeUnidades' => $this->palletsDeUnidades(),
             'multiDeposito' => $this->multiDeposito(),
             'vencimientos' => $this->vencimientos(),
             'categorias' => $this->categoriasProducto(),
             'medidas' => $this->medidas(),
-            'descuentaInsumosAl' => $this->descuentaInsumosAl(),
         ];
     }
 

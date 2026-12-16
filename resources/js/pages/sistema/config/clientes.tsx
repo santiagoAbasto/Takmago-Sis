@@ -30,7 +30,12 @@ import {
 import { cn } from '@/lib/utils';
 import config from '@/routes/sistema/config';
 
-type Fila = Cliente & { activo: boolean; ultimo_pedido: string | null };
+type Fila = Cliente & {
+    activo: boolean;
+    /** Lo ven y lo usan todos los sistemas. */
+    compartido: boolean;
+    ultimo_pedido: string | null;
+};
 
 /** Color del recuadro según el tipo de cliente ("Cadena de supermercados" → Supermercado). */
 function colorTipo(tipo: string | null) {
@@ -53,6 +58,7 @@ function datos(c: Fila) {
         lat: c.lat,
         lng: c.lng,
         activo: c.activo,
+        compartido: c.compartido,
     };
 }
 
@@ -79,6 +85,7 @@ function Formulario({
                   lat: null as number | null,
                   lng: null as number | null,
                   activo: true,
+                  compartido: false,
               },
     );
     const [ubicacion, setUbicacion] = useState(
@@ -212,6 +219,26 @@ function Formulario({
                     acá.
                 </span>
             </Campo>
+            {/* No va en Campo: es un <label> y cualquier clic en él movería el interruptor. */}
+            <div>
+                <span className="mb-2 block text-[14px] leading-[19px] font-medium text-tinta">
+                    Sistemas
+                </span>
+                <Interruptor
+                    activo={data.compartido}
+                    onChange={(v) => setData('compartido', v)}
+                    label="Compartido con los otros sistemas"
+                />
+                <span className="mt-1.5 block text-[12px] leading-4 text-tinta-2">
+                    Encendido, el cliente se ve y recibe pedidos en Avícola y en
+                    Recyclamen. Apagado, solo en este sistema.
+                </span>
+                {errors.compartido && (
+                    <span className="mt-1 block text-[12px] text-red-700">
+                        {errors.compartido}
+                    </span>
+                )}
+            </div>
         </Ventana>
     );
 }
@@ -298,6 +325,11 @@ export default function Clientes({ clientes }: { clientes: Fila[] }) {
                                         <span className="min-w-0">
                                             <span className="block truncate font-semibold">
                                                 {c.nombre}
+                                                {c.compartido && (
+                                                    <span className="ml-2 text-[12px] font-normal text-tinta-2">
+                                                        · Compartido
+                                                    </span>
+                                                )}
                                             </span>
                                             <span className="mt-0.5 block max-w-[170px] truncate text-[12px] leading-4 text-tinta-2">
                                                 {c.tipo}

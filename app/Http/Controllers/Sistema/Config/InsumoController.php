@@ -15,11 +15,12 @@ class InsumoController extends Controller
     public function index(): Response
     {
         return Inertia::render('sistema/config/insumos', [
-            'insumos' => Insumo::query()->with(['productos:id', 'consumos:id'])->orderBy('id')->get()
+            'insumos' => Insumo::query()->with('productos:id')->orderBy('id')->get()
                 ->map(fn (Insumo $i) => [
-                    ...$i->only(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'descuento_automatico', 'activo']),
+                    ...$i->only(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'activo', 'descuento_automatico']),
                     'productos' => $i->productos->pluck('id'),
-                    'consumos' => $i->consumos->map(fn ($p) => ['producto_id' => $p->id, 'cantidad' => (float) $p->getRelationValue('pivot')->cantidad])->values(),
+                    // Cuánto se usa por pallet de cada producto: lo que se descuenta solo.
+                    'consumos' => $i->productos->mapWithKeys(fn ($p) => [$p->id => ($v = $p->getRelationValue('pivot')?->getAttribute('por_pallet')) === null ? null : (float) $v]),
                 ]),
             'categorias' => $this->sistema()->categoriasInsumo(),
             'unidades' => $this->sistema()->unidadesInsumo(),
@@ -32,9 +33,7 @@ class InsumoController extends Controller
         $data = $this->validar($request);
         // El alta no pide código: se arma con el nombre.
         $data['codigo'] ??= Insumo::codigoPara($data['nombre']);
-        $insumo = Insumo::create($data);
-        $insumo->productos()->sync($data['productos'] ?? []);
-        $this->guardarConsumos($insumo, $data);
+        $this->asociar(Insumo::create($data), $data);
         $this->toast('Insumo creado.');
 
         return back();
@@ -45,9 +44,8 @@ class InsumoController extends Controller
         $data = $this->validar($request, $insumo);
         $insumo->update($data);
         if (array_key_exists('productos', $data)) {
-            $insumo->productos()->sync($data['productos']);
+            $this->asociar($insumo, $data);
         }
-        $this->guardarConsumos($insumo, $data);
         $this->toast('Insumo actualizado.');
 
         return back();
@@ -58,6 +56,21 @@ class InsumoController extends Controller
         $this->borrarODarDeBaja($insumo, 'Insumo');
 
         return back();
+    }
+
+    /**
+     * Productos en los que se usa, cada uno con su consumo por pallet (vacío: no se descuenta solo).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function asociar(Insumo $insumo, array $data): void
+    {
+        $productos = is_array($data['productos'] ?? null) ? $data['productos'] : [];
+        $consumos = is_array($data['consumos'] ?? null) ? $data['consumos'] : [];
+
+        $insumo->productos()->sync(collect($productos)->mapWithKeys(
+            fn ($id) => [(int) $id => ['por_pallet' => $consumos[$id] ?? null]],
+        )->all());
     }
 
     /** @return array<string, mixed> */
@@ -73,27 +86,12 @@ class InsumoController extends Controller
             // Producto terminado en el que se usa (vacío: en todos).
             'productos' => ['sometimes', 'array'],
             'productos.*' => ['integer', $this->existe('productos')],
-            'activo' => ['boolean'],
-            // Descuento automático (opcional): cuánto lleva cada cajón o paquete de cada producto. Vacío: no descuenta.
-            'descuento_automatico' => ['boolean'],
+            // Por producto: cuánto se usa por pallet, en la unidad del insumo.
             'consumos' => ['sometimes', 'array'],
-            'consumos.*.producto_id' => ['required', 'integer', $this->existe('productos')],
-            'consumos.*.cantidad' => ['nullable', 'numeric', 'min:0', 'max:100000'],
-        ], ['consumos.*.cantidad.min' => 'La cantidad no puede ser negativa.']);
-    }
-
-    /** @param array{consumos?: list<array{producto_id: int|string, cantidad?: float|int|string|null}>} $data validado en validar() */
-    private function guardarConsumos(Insumo $insumo, array $data): void
-    {
-        if (! array_key_exists('consumos', $data)) {
-            return;
-        }
-
-        // Solo los productos con una cantidad mayor a cero: vacío o cero es "este producto no lo usa".
-        $insumo->consumos()->sync(collect($data['consumos'])
-            ->mapWithKeys(fn (array $c) => [(int) $c['producto_id'] => (float) ($c['cantidad'] ?? 0)])
-            ->filter(fn (float $cantidad) => $cantidad > 0)
-            ->map(fn (float $cantidad) => ['cantidad' => $cantidad])
-            ->all());
+            'consumos.*' => ['nullable', 'numeric', 'min:0', 'max:999999'],
+            'activo' => ['boolean'],
+            // Encendido: al cargar producto terminado se descuenta solo su consumo por pallet.
+            'descuento_automatico' => ['boolean'],
+        ]);
     }
 }

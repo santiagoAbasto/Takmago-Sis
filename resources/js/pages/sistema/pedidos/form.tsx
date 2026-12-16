@@ -65,6 +65,14 @@ type Pedido = {
     observaciones: string | null;
     items: Item[];
     creador: { name: string } | null;
+    /** Cancelaciones, con quién y por qué (el más nuevo primero). */
+    historial: {
+        id: number;
+        accion: string;
+        motivo: string;
+        created_at: string;
+        user: { name: string } | null;
+    }[];
 };
 
 type Props = {
@@ -79,8 +87,8 @@ type Props = {
     /** Estados a los que puede pasar el pedido guardado (incluido el actual). */
     transiciones: Record<string, string[]>;
     disponibles: Record<string, number>;
-    /** Vencimiento del lote que le toca a este pedido, por "producto-deposito" (Avícola). */
-    vencimientos: Record<string, string>;
+    /** Vencimientos en stock para elegir, por "producto-deposito", con sus cajones libres (Avícola). */
+    vencimientos: Record<string, { vence: string; disponibles: number }[]>;
 };
 
 const CAMPO =
@@ -121,7 +129,7 @@ function Formulario(props: Props) {
     const { pedido, productos, depositos } = props;
     const { auth } = usePage().props;
     const sistema = useSistema();
-    // Avícola elige depósito por producto (el vencimiento sale del lote que le toca) y cuenta en cajones; Recyclamen sale de un solo
+    // Avícola elige depósito y vencimiento (de los lotes en stock) por producto y cuenta en cajones; Recyclamen sale de un solo
     // depósito y se carga en pallets, paquetes o unidades (los tres campos se completan entre sí).
     const varios = sistema.multiDeposito;
     const [bultos, unidadesTxt] = [
@@ -129,7 +137,7 @@ function Formulario(props: Props) {
         sistema.unidades.unidad[1],
     ];
     const editable = auth.user.permisos.pedidos === 'editar';
-    // Lo que ya salió del depósito no cambia de productos ni se borra: solo avanza de estado.
+    // Lo que ya salió del depósito no cambia de productos: solo cambia de estado (cancelarlo o borrarlo devuelve el stock).
     const salio = ['en_camino', 'entregado'].includes(pedido?.estado ?? '');
     const fijos = !editable || salio;
     const estadosPosibles = Object.entries(props.estados).filter(
@@ -162,6 +170,8 @@ function Formulario(props: Props) {
         fecha_entrega: pedido?.fecha_entrega ?? '',
         lugar_entrega: pedido?.lugar_entrega ?? '',
         observaciones: pedido?.observaciones ?? '',
+        // Cancelar pide siempre un motivo.
+        motivo: '',
         items: pedido
             ? pedido.items.map(
                   ({ producto_id, deposito_id, cajones, vencimiento }) => ({
@@ -211,6 +221,15 @@ function Formulario(props: Props) {
         (it) => it.producto_id && Number(it.cajones) > disponibleDe(it),
     ).length;
 
+    // Por defecto sale la producción más vieja con cajones libres; se cambia a mano (p. ej. a un cliente
+    // nuevo darle lo más reciente). Los lotes llegan ordenados del más viejo al más nuevo.
+    const masViejo = (
+        productoId: number | null,
+        depositoId: number | null | undefined,
+    ) =>
+        props.vencimientos[`${productoId}-${depositoId}`]?.find(
+            (l) => l.disponibles > 0,
+        )?.vence ?? null;
     const cambiarItem = (i: number, cambios: Partial<Item>) =>
         setData(
             'items',
@@ -274,7 +293,7 @@ function Formulario(props: Props) {
                 acciones={
                     editable && (
                         <>
-                            {pedido && !salio && (
+                            {pedido && (
                                 <Boton
                                     variante="peligro"
                                     icono="papelera"
@@ -461,8 +480,13 @@ function Formulario(props: Props) {
                                                 conDescripcion={varios}
                                                 onElegir={(id) => {
                                                     setNueva(null);
+                                                    // Otro producto, otros lotes: arranca en el más viejo.
                                                     cambiarItem(i, {
                                                         producto_id: id,
+                                                        vencimiento: masViejo(
+                                                            id,
+                                                            it.deposito_id,
+                                                        ),
                                                     });
                                                 }}
                                                 onElegido={() => aLaCantidad(i)}
@@ -555,23 +579,110 @@ function Formulario(props: Props) {
                                                     </span>
                                                 </Td>
                                                 <Td className="pr-4">
-                                                    {/* Lo que ya salió conserva el vencimiento con el que salió; lo demás, el del lote que le toca. */}
+                                                    {/* Se elige entre los lotes en stock de ese producto y depósito; lo que ya salió conserva el suyo. */}
                                                     {(() => {
-                                                        const vence = salio
-                                                            ? it.vencimiento
-                                                            : props
-                                                                  .vencimientos[
-                                                                  `${it.producto_id}-${it.deposito_id}`
-                                                              ];
+                                                        const lotes =
+                                                            props.vencimientos[
+                                                                `${it.producto_id}-${it.deposito_id}`
+                                                            ] ?? [];
+                                                        // El que ya tenía el pedido sigue en la lista aunque ese lote se haya terminado.
+                                                        const opciones =
+                                                            it.vencimiento &&
+                                                            !lotes.some(
+                                                                (l) =>
+                                                                    l.vence ===
+                                                                    it.vencimiento,
+                                                            )
+                                                                ? [
+                                                                      {
+                                                                          vence: it.vencimiento,
+                                                                          disponibles: 0,
+                                                                      },
+                                                                      ...lotes,
+                                                                  ]
+                                                                : lotes;
+
+                                                        if (
+                                                            !it.producto_id ||
+                                                            opciones.length ===
+                                                                0
+                                                        ) {
+                                                            return (
+                                                                <span className="inline-flex h-[30px] items-center text-[12px] leading-4 font-medium whitespace-nowrap text-tinta-2">
+                                                                    {it.producto_id &&
+                                                                    !salio
+                                                                        ? 'Sin stock'
+                                                                        : '—'}
+                                                                </span>
+                                                            );
+                                                        }
 
                                                         return (
-                                                            <span className="inline-flex h-[30px] items-center text-[12px] leading-4 font-medium whitespace-nowrap text-[#b8751a]">
-                                                                {vence
-                                                                    ? `Vence ${fecha(vence)}`
-                                                                    : it.producto_id
-                                                                      ? 'Sin stock'
-                                                                      : '—'}
-                                                            </span>
+                                                            <label
+                                                                className={cn(
+                                                                    'relative inline-flex h-[30px] items-center gap-1.5 rounded-md border bg-white pr-2 pl-2.5 text-[12px] leading-4 font-medium whitespace-nowrap text-[#b8751a] focus-within:border-verde',
+                                                                    errors[
+                                                                        `items.${i}.vencimiento` as keyof typeof errors
+                                                                    ]
+                                                                        ? 'border-red-600'
+                                                                        : 'border-linea',
+                                                                )}
+                                                            >
+                                                                {it.vencimiento
+                                                                    ? `Vence ${fecha(it.vencimiento)}`
+                                                                    : 'Elegí vencimiento'}
+                                                                <Icono
+                                                                    nombre="chevron-abajo"
+                                                                    size={14}
+                                                                />
+                                                                <select
+                                                                    aria-label="Vencimiento"
+                                                                    disabled={
+                                                                        fijos
+                                                                    }
+                                                                    value={
+                                                                        it.vencimiento ??
+                                                                        ''
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        cambiarItem(
+                                                                            i,
+                                                                            {
+                                                                                vencimiento:
+                                                                                    e
+                                                                                        .target
+                                                                                        .value ||
+                                                                                    null,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-default"
+                                                                >
+                                                                    <option
+                                                                        value=""
+                                                                        disabled
+                                                                    >
+                                                                        Elegí
+                                                                        vencimiento
+                                                                    </option>
+                                                                    {opciones.map(
+                                                                        (l) => (
+                                                                            <option
+                                                                                key={
+                                                                                    l.vence
+                                                                                }
+                                                                                value={
+                                                                                    l.vence
+                                                                                }
+                                                                            >
+                                                                                {`Vence ${fecha(l.vence)} · ${fmt(Math.max(0, l.disponibles))} disponibles`}
+                                                                            </option>
+                                                                        ),
+                                                                    )}
+                                                                </select>
+                                                            </label>
                                                         );
                                                     })()}
                                                 </Td>
@@ -606,6 +717,15 @@ function Formulario(props: Props) {
                                                                             e
                                                                                 .target
                                                                                 .value,
+                                                                        ),
+                                                                    vencimiento:
+                                                                        masViejo(
+                                                                            it.producto_id,
+                                                                            Number(
+                                                                                e
+                                                                                    .target
+                                                                                    .value,
+                                                                            ),
                                                                         ),
                                                                 })
                                                             }
@@ -811,6 +931,37 @@ function Formulario(props: Props) {
                                     </select>
                                 </span>
                             </Campo>
+                            {data.estado === 'cancelado' &&
+                                pedido?.estado !== 'cancelado' && (
+                                    <Campo
+                                        label="Motivo de la cancelación"
+                                        error={errors.motivo}
+                                    >
+                                        <textarea
+                                            value={data.motivo}
+                                            onChange={(e) =>
+                                                setData(
+                                                    'motivo',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            maxLength={500}
+                                            placeholder="Ej.: el cliente lo dio de baja"
+                                            className="block h-20 w-full resize-none rounded-lg border border-borde bg-white px-3.5 py-3 text-[15px] leading-5 text-tinta outline-none focus:border-verde"
+                                        />
+                                    </Campo>
+                                )}
+                            {!!pedido?.historial.length && (
+                                <ul className="space-y-1.5 text-[13px] leading-[18px] text-tinta-2">
+                                    {pedido.historial.map((h) => (
+                                        <li key={h.id}>
+                                            Cancelado el {fecha(h.created_at)}{' '}
+                                            por {h.user?.name ?? '—'}:{' '}
+                                            {h.motivo}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                             <Campo label="Cliente" error={errors.cliente_id}>
                                 <ConIcono icono="clientes" lista>
                                     <select
@@ -1054,8 +1205,9 @@ function Formulario(props: Props) {
                     abierto={borrar}
                     onCerrar={() => setBorrar(false)}
                     titulo={`Eliminar el pedido ${numeroPedido(pedido.id)}`}
-                    texto="Se borra el pedido con todos sus productos. Si ya había descontado stock, el stock vuelve al depósito."
+                    texto="El pedido pasa a «Eliminados» con el motivo y quién lo borró. Si ya había descontado stock, el stock vuelve al depósito."
                     accion={pedidos.destroy({ pedido: pedido.id })}
+                    motivo="Motivo de la eliminación"
                 />
             )}
         </>

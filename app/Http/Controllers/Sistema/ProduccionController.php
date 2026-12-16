@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Sistema;
 
 use App\Http\Controllers\Controller;
 use App\Models\Deposito;
+use App\Models\InsumoMovimiento;
 use App\Models\Producto;
 use App\Models\StockMovimiento;
-use App\Support\ConsumoInsumos;
 use App\Support\Stock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -41,15 +41,18 @@ class ProduccionController extends Controller
     {
         $data = $this->validar($request);
 
-        DB::transaction(fn () => ConsumoInsumos::deProduccion(StockMovimiento::create([
-            'producto_id' => $data['producto_id'],
-            'deposito_id' => $data['deposito_id'],
-            'turno' => $data['turno'],
-            'fecha_produccion' => Carbon::today(),
-            'cajones' => $data['cajones'],
-            'tipo' => 'produccion',
-            'user_id' => $request->user()->id,
-        ])));
+        DB::transaction(function () use ($data, $request) {
+            $movimiento = StockMovimiento::create([
+                'producto_id' => $data['producto_id'],
+                'deposito_id' => $data['deposito_id'],
+                'turno' => $data['turno'],
+                'fecha_produccion' => Carbon::today(),
+                'cajones' => $data['cajones'],
+                'tipo' => 'produccion',
+                'user_id' => $request->user()->id,
+            ]);
+            $this->consumir($movimiento);
+        });
         $this->toast('Producción registrada.');
 
         return back();
@@ -81,8 +84,9 @@ class ProduccionController extends Controller
             $despues = $data['producto_id'].'-'.$data['deposito_id'];
             Stock::exigir([$antes => $movimiento->cajones - ($antes === $despues ? $data['cajones'] : 0)], 'cajones', 'Ese cambio deja el stock en negativo: parte de esta producción ya salió.');
             $movimiento->update(collect($data)->only(['producto_id', 'deposito_id', 'turno', 'cajones'])->all());
-            // Los insumos que descuenta (Recyclamen) acompañan a la producción corregida.
-            ConsumoInsumos::deProduccion($movimiento);
+            // Los insumos que consumió se recalculan con el producto y la cantidad nuevos.
+            InsumoMovimiento::query()->where('stock_movimiento_id', $movimiento->id)->delete();
+            $this->consumir($movimiento);
         });
         $this->toast('Registro actualizado.');
 
@@ -96,6 +100,8 @@ class ProduccionController extends Controller
         try {
             DB::transaction(function () use ($movimiento) {
                 Stock::exigir([$movimiento->producto_id.'-'.$movimiento->deposito_id => $movimiento->cajones], 'cajones', 'No se puede borrar: parte de esta producción ya salió.');
+                // Lo que consumió de insumos vuelve al stock.
+                InsumoMovimiento::query()->where('stock_movimiento_id', $movimiento->id)->delete();
                 $movimiento->delete();
             });
         } catch (ValidationException $e) {
@@ -120,6 +126,37 @@ class ProduccionController extends Controller
                 $turnos[$r->turno] ?? $r->turno, $r->producto->codigo, $r->producto->nombre, $r->cajones, $r->user?->name]));
     }
 
+    /**
+     * Al ingresar producto terminado se descuentan los insumos que lleva, según su consumo por pallet
+     * (Configuración → Insumos): 28 bolsas por pallet y 1 pallet + 19 paquetes de 28 = 47 bolsas.
+     * Sin medida de pallet no hay cómo calcularlo. No frena la carga: si el insumo no alcanza, queda en
+     * negativo y el dashboard lo marca, porque lo producido ya se hizo.
+     */
+    private function consumir(StockMovimiento $movimiento): void
+    {
+        $producto = Producto::query()->findOrFail($movimiento->producto_id);
+        $porPallet = $producto->cantidad(1, 0);
+
+        if ($porPallet < 1 || $movimiento->cajones < 1) {
+            return;
+        }
+
+        foreach ($producto->insumos()->where('activo', true)->where('descuento_automatico', true)->wherePivot('por_pallet', '>', 0)->get() as $insumo) {
+            $usado = round((float) $insumo->getRelationValue('pivot')?->getAttribute('por_pallet') * $movimiento->cajones / $porPallet, 2);
+
+            if ($usado > 0) {
+                InsumoMovimiento::create([
+                    'insumo_id' => $insumo->id,
+                    'deposito_id' => $movimiento->deposito_id,
+                    'cantidad' => -$usado,
+                    'tipo' => 'consumo',
+                    'stock_movimiento_id' => $movimiento->id,
+                    'user_id' => $movimiento->user_id,
+                ]);
+            }
+        }
+    }
+
     /** @return array<string, mixed> */
     private function validar(Request $request, ?StockMovimiento $movimiento = null): array
     {
@@ -136,17 +173,11 @@ class ProduccionController extends Controller
             'cajones' => ['nullable', 'integer', 'min:0', 'max:100000'],
             // Unidades sueltas (Recyclamen, que cuenta en unidades).
             'unidades' => ['nullable', 'integer', 'min:0', 'max:10000000'],
-            // Pallets de tamaño fijo, por cantidad de unidades: { "3500": 2, "4000": 1 } (Recyclamen).
-            'pallets_de' => ['nullable', 'array:'.implode(',', $this->sistema()->palletsDeUnidades())],
-            'pallets_de.*' => ['nullable', 'integer', 'min:0', 'max:1000'],
         ], ['deposito_id.required' => 'Elegí el depósito.', 'producto_id.required' => 'Elegí el producto.']);
 
-        foreach ($data['pallets_de'] ?? [] as $tamano => $cantidad) {
-            $data['unidades'] = (int) ($data['unidades'] ?? 0) + (int) $tamano * (int) $cantidad;
-        }
-
-        // Todo se suma en la unidad de conteo: 2 pallets + 8 cajones = 2 × cajones por pallet + 8;
-        // en Recyclamen, 3 paquetes + 40 unidades = 3 × 125 + 40.
+        // Todo se suma en la unidad de conteo con las medidas del producto (Configuración → Productos):
+        // 2 pallets + 8 cajones = 2 × cajones por pallet + 8; en Recyclamen, 1 pallet + 3 paquetes + 40 unidades
+        // = 1 × 28 × 125 + 3 × 125 + 40. Si el pallet pasa a ser de 4.000 o 5.000, se cambia ahí.
         $data['cajones'] = Producto::query()->whereKey($data['producto_id'])->firstOrFail()->cantidad((int) ($data['pallets'] ?? 0), (int) ($data['cajones'] ?? 0), (int) ($data['unidades'] ?? 0));
 
         if ($data['cajones'] < 1) {
