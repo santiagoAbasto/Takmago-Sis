@@ -141,7 +141,7 @@ class ProduccionController extends Controller
             return;
         }
 
-        foreach ($producto->insumos()->where('activo', true)->wherePivot('por_pallet', '>', 0)->get() as $insumo) {
+        foreach ($producto->insumos()->where('activo', true)->where('descuento_automatico', true)->wherePivot('por_pallet', '>', 0)->get() as $insumo) {
             $usado = round((float) $insumo->getRelationValue('pivot')?->getAttribute('por_pallet') * $movimiento->cajones / $porPallet, 2);
 
             if ($usado > 0) {

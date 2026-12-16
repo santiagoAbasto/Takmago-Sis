@@ -17,7 +17,7 @@ class InsumoController extends Controller
         return Inertia::render('sistema/config/insumos', [
             'insumos' => Insumo::query()->with('productos:id')->orderBy('id')->get()
                 ->map(fn (Insumo $i) => [
-                    ...$i->only(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'activo']),
+                    ...$i->only(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'activo', 'descuento_automatico']),
                     'productos' => $i->productos->pluck('id'),
                     // Cuánto se usa por pallet de cada producto: lo que se descuenta solo.
                     'consumos' => $i->productos->mapWithKeys(fn ($p) => [$p->id => ($v = $p->getRelationValue('pivot')?->getAttribute('por_pallet')) === null ? null : (float) $v]),
@@ -90,6 +90,8 @@ class InsumoController extends Controller
             'consumos' => ['sometimes', 'array'],
             'consumos.*' => ['nullable', 'numeric', 'min:0', 'max:999999'],
             'activo' => ['boolean'],
+            // Encendido: al cargar producto terminado se descuenta solo su consumo por pallet.
+            'descuento_automatico' => ['boolean'],
         ]);
     }
 }

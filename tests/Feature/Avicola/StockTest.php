@@ -188,14 +188,18 @@ class StockTest extends TestCase
     {
         $admin = $this->admin();
         // B1: 24 cajones por pallet; un estuche por cajón.
-        $estuches = Insumo::create(['codigo' => 'EST', 'nombre' => 'Estuches', 'categoria' => 'Cajas y estuches', 'unidad' => 'unidades']);
+        $estuches = Insumo::create(['codigo' => 'EST', 'nombre' => 'Estuches', 'categoria' => 'Cajas y estuches', 'unidad' => 'unidades', 'descuento_automatico' => true]);
         $estuches->productos()->attach($this->producto->id, ['por_pallet' => 24]);
         $saldo = fn () => (float) InsumoMovimiento::query()->where('insumo_id', $estuches->id)->sum('cantidad');
+        // Con consumo cargado pero el descuento automático apagado, no se toca.
+        $cinta = Insumo::create(['codigo' => 'CIN', 'nombre' => 'Cinta', 'categoria' => 'Embalaje', 'unidad' => 'unidades']);
+        $cinta->productos()->attach($this->producto->id, ['por_pallet' => 2]);
 
         $this->actingAs($admin)->post(route('sistema.produccion.store'), [
             'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'turno' => 'manana', 'pallets' => 1, 'cajones' => 6,
         ])->assertSessionHasNoErrors();
         $this->assertSame(-30.0, $saldo());
+        $this->assertFalse(InsumoMovimiento::query()->where('insumo_id', $cinta->id)->exists());
 
         $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('en_camino', 12, $admin->id))->assertSessionHasNoErrors();
         $this->assertSame(-30.0, $saldo());

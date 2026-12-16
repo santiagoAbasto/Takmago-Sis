@@ -289,24 +289,32 @@ class DatabaseSeeder extends Seeder
         // Insumos de la planilla "Materia prima": cantidad cargada y debajo de cuánto avisar.
         $porMedida = fn (string $medida) => $productos->where('medida', $medida)->pluck('id')->all();
         $porColor = fn (string $color) => $productos->where('categoria', $color)->pluck('id')->all();
+        // Consumo por pallet producido que pasó Franco (Recyclamen) el 16/12: R13 y R17 igual; los naturales, igual sin tinta.
+        $consumo = fn (array $ids, float $porPallet) => array_fill_keys($ids, ['por_pallet' => $porPallet]);
+        $todos = $productos->pluck('id')->all();
         $insumos = [
-            ['VIO', 'Violeta', 'Tinta violeta', 'Tintas', 'litros', 3600, 500, $porColor('violeta')],
-            ['VER', 'Verde', 'Tinta verde', 'Tintas', 'litros', 2000, 500, $porColor('verde')],
-            ['ROJ', 'Rojo', 'Tinta roja', 'Tintas', 'litros', 500, 300, $porColor('rosa')],
-            ['AKD', 'AKD', 'Encolante AKD', 'Químicos', 'litros', 250, 100, []],
+            ['VIO', 'Violeta', 'Tinta violeta', 'Tintas', 'litros', 3600, 500, $consumo($porColor('violeta'), 4.2)],
+            ['VER', 'Verde', 'Tinta verde', 'Tintas', 'litros', 2000, 500, $consumo($porColor('verde'), 6.8)],
+            ['ROJ', 'Rojo', 'Tinta roja', 'Tintas', 'litros', 500, 300, $consumo($porColor('rosa'), 4.2)],
+            ['AKD', 'AKD', 'Encolante AKD', 'Químicos', 'litros', 250, 100, $consumo($todos, 1.4)],
+            ['ANT', 'Antiespumante', 'Antiespumante', 'Químicos', 'litros', null, null, $consumo($todos, 1.4)],
             ['ACE', 'Aceite', 'Aceite para la máquina', 'Químicos', 'litros', 100, 40, []],
             ['GRA', 'Grasa', 'Grasa de mantenimiento', 'Químicos', 'tachos', 1.5, 3, []],
-            ['PAL', 'Pallets', 'Pallets de madera', 'Pallets y bolsas', 'pallets', 50, 10, []],
-            ['B17G', 'Bolsas R17 grandes', 'Bolsas para paquetes R17 · grandes', 'Pallets y bolsas', 'pallets', 3.5, 1, $porMedida('R17')],
-            ['B17C', 'Bolsas R17 chicas', 'Bolsas para paquetes R17 · chicas', 'Pallets y bolsas', 'pallets', 0.25, 1, $porMedida('R17')],
-            ['B13G', 'Bolsas R13 grandes', 'Bolsas para paquetes R13 · grandes', 'Pallets y bolsas', 'pallets', 6, 1, $porMedida('R13')],
-            ['B13C', 'Bolsas R13 chicas', 'Bolsas para paquetes R13 · chicas', 'Pallets y bolsas', 'pallets', 0.25, 1, $porMedida('R13')],
+            ['PAL', 'Pallets', 'Pallets de madera', 'Pallets y bolsas', 'pallets', 50, 10, $consumo($todos, 1)],
+            // Las bolsas se cuentan por unidad (antes por bulto) y falta su stock en unidades. Se usan las grandes, una por
+            // paquete; las chicas quedaron de reserva por un error y no se descuentan solas.
+            ['B17G', 'Bolsas R17 grandes', 'Bolsas para paquetes R17 · grandes', 'Pallets y bolsas', 'unidades', null, null, $consumo($porMedida('R17'), 28)],
+            ['B17C', 'Bolsas R17 chicas', 'Bolsas para paquetes R17 · chicas', 'Pallets y bolsas', 'unidades', null, null, $porMedida('R17')],
+            ['B13G', 'Bolsas R13 grandes', 'Bolsas para paquetes R13 · grandes', 'Pallets y bolsas', 'unidades', null, null, $consumo($porMedida('R13'), 28)],
+            ['B13C', 'Bolsas R13 chicas', 'Bolsas para paquetes R13 · chicas', 'Pallets y bolsas', 'unidades', null, null, $porMedida('R13')],
             ['CIN', 'Cinta', 'Cinta de embalar', 'Embalaje', 'cajas', 1, 2, []],
-            // Todavía sin datos en la planilla.
-            ['CAR', 'Cartón', 'Cartón para reciclar', 'Materia prima', 'kilos', null, null, []],
+            // Cantidad en stock todavía sin datos en la planilla.
+            ['CAR', 'Cartón', 'Cartón para reciclar', 'Materia prima', 'kilos', null, null, $consumo($todos, 350)],
         ];
         foreach ($insumos as [$codigo, $nombre, $descripcion, $categoria, $unidad, $cantidad, $minimo, $asociados]) {
-            $insumo = Insumo::create(['codigo' => $codigo, 'nombre' => $nombre, 'descripcion' => $descripcion, 'categoria' => $categoria, 'unidad' => $unidad, 'stock_minimo' => $minimo]);
+            // Con consumo por pallet cargado, se descuenta solo al cargar la producción.
+            $automatico = collect($asociados)->contains(fn ($v) => is_array($v));
+            $insumo = Insumo::create(['codigo' => $codigo, 'nombre' => $nombre, 'descripcion' => $descripcion, 'categoria' => $categoria, 'unidad' => $unidad, 'stock_minimo' => $minimo, 'descuento_automatico' => $automatico]);
             $insumo->productos()->sync($asociados);
             if ($cantidad !== null) {
                 InsumoMovimiento::create(['insumo_id' => $insumo->id, 'deposito_id' => $deposito->id, 'cantidad' => $cantidad, 'tipo' => 'ingreso', 'user_id' => $admin->id, 'created_at' => $hoy->copy()->subDays(mt_rand(1, 6))->setTime(9, 0)]);

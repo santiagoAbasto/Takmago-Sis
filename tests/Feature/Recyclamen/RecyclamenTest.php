@@ -15,6 +15,7 @@ use App\Models\StockMovimiento;
 use App\Models\User;
 use App\Support\Stock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
@@ -134,7 +135,7 @@ class RecyclamenTest extends TestCase
     {
         $admin = $this->admin();
         $bolsas = Sistema::Recyclamen->usar(function () {
-            $insumo = Insumo::create(['codigo' => 'B17G', 'nombre' => 'Bolsas R17', 'categoria' => 'Pallets y bolsas', 'unidad' => 'unidades']);
+            $insumo = Insumo::create(['codigo' => 'B17G', 'nombre' => 'Bolsas R17', 'categoria' => 'Pallets y bolsas', 'unidad' => 'unidades', 'descuento_automatico' => true]);
             $insumo->productos()->attach($this->producto->id, ['por_pallet' => 28]);
 
             return $insumo;
@@ -156,6 +157,31 @@ class RecyclamenTest extends TestCase
 
         $this->actingAs($admin)->delete(route('sistema.produccion.destroy', ['movimiento' => $registro->id]));
         $this->assertSame(0.0, $saldo());
+    }
+
+    public function test_la_migracion_carga_los_consumos_de_recyclamen_sobre_lo_que_ya_existe(): void
+    {
+        [$natural, $akd, $bolsas] = Sistema::Recyclamen->usar(fn () => [
+            Producto::create(['codigo' => 'R13NA', 'nombre' => 'R13 Natural', 'categoria' => 'natural', 'medida' => 'R13', 'cajones_por_pallet' => 28, 'maples_por_cajon' => 125]),
+            Insumo::create(['codigo' => 'AKD', 'nombre' => 'AKD', 'categoria' => 'Químicos', 'unidad' => 'litros']),
+            Insumo::create(['codigo' => 'B13G', 'nombre' => 'Bolsas R13 grandes', 'categoria' => 'Pallets y bolsas', 'unidad' => 'pallets']),
+        ]);
+        $migracion = require database_path('migrations/2026_12_16_150000_consumos_por_pallet_de_recyclamen.php');
+        $migracion->up();
+        $migracion->up(); // Se puede correr de nuevo sin duplicar nada.
+
+        $consumo = fn (Insumo $i, Producto $p) => DB::table('insumo_producto')->where('insumo_id', $i->id)->where('producto_id', $p->id)->value('por_pallet');
+        $this->assertEquals(1.4, $consumo($akd, $this->producto));
+        $this->assertEquals(1.4, $consumo($akd, $natural));
+        $this->assertTrue((bool) $akd->fresh()?->descuento_automatico);
+        // Bolsas: por unidad y con el descuento apagado hasta cargar su stock en unidades.
+        $this->assertEquals(28, $consumo($bolsas, $natural));
+        $this->assertNull($consumo($bolsas, $this->producto));
+        $this->assertSame('unidades', $bolsas->fresh()?->unidad);
+        $this->assertFalse((bool) $bolsas->fresh()?->descuento_automatico);
+        // El antiespumante no existía: se crea una sola vez, con su consumo en los dos productos.
+        $this->assertSame(1, DB::table('insumos')->where('codigo', 'ANT')->count());
+        $this->assertSame(2, DB::table('insumo_producto')->where('insumo_id', DB::table('insumos')->where('codigo', 'ANT')->value('id'))->count());
     }
 
     public function test_un_cliente_compartido_se_ve_y_recibe_pedidos_en_los_dos_sistemas(): void

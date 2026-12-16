@@ -18,15 +18,16 @@ use Illuminate\Support\Str;
  * @property string $unidad
  * @property float|null $stock_minimo
  * @property bool $activo
+ * @property bool $descuento_automatico
  */
-#[Fillable(['codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'activo'])]
+#[Fillable(['codigo', 'nombre', 'descripcion', 'categoria', 'unidad', 'stock_minimo', 'activo', 'descuento_automatico'])]
 class Insumo extends Model
 {
     use DelSistema;
 
     protected function casts(): array
     {
-        return ['activo' => 'boolean', 'stock_minimo' => 'float'];
+        return ['activo' => 'boolean', 'descuento_automatico' => 'boolean', 'stock_minimo' => 'float'];
     }
 
     /**

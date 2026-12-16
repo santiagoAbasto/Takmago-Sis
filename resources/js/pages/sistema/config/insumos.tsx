@@ -40,6 +40,8 @@ type Insumo = {
     /** Por producto: cuánto lleva por pallet, en la unidad del insumo (vacío: no se descuenta solo). */
     consumos: Record<string, number | null>;
     activo: boolean;
+    /** Encendido: al cargar producto terminado se descuenta solo lo que lleva por pallet. */
+    descuento_automatico: boolean;
 };
 type Props = {
     insumos: Insumo[];
@@ -98,6 +100,7 @@ function datos(i: Insumo) {
         productos: i.productos,
         consumos: { ...i.consumos },
         activo: i.activo,
+        descuento_automatico: i.descuento_automatico,
     };
 }
 
@@ -130,6 +133,7 @@ function Formulario({
                   productos: [] as number[],
                   consumos: {} as Record<string, number | null>,
                   activo: true,
+                  descuento_automatico: false,
               },
     );
     const errores = errors as Record<string, string | undefined>;
@@ -280,49 +284,64 @@ function Formulario({
                         );
                     })}
                 </span>
-                {productos
-                    .filter((p) => data.productos.includes(p.id))
-                    .map((p) => (
-                        // Campo ya es un <label>: cada fila va en <span> y el input lleva su nombre.
-                        <span
-                            key={p.id}
-                            className="mt-3 flex items-center justify-between gap-3 text-[13px] leading-4 text-grafito"
-                        >
-                            <span>
-                                {p.nombre}: {data.unidad} por pallet
-                            </span>
-                            <input
-                                type="number"
-                                min={0}
-                                step="any"
-                                value={data.consumos[p.id] ?? ''}
-                                onChange={(e) =>
-                                    setData('consumos', {
-                                        ...data.consumos,
-                                        [p.id]:
-                                            e.target.value === ''
-                                                ? null
-                                                : Number(e.target.value),
-                                    })
-                                }
-                                placeholder="No descuenta"
-                                aria-label={`${p.nombre}: ${data.unidad} por pallet`}
-                                aria-invalid={!!errores[`consumos.${p.id}`]}
-                                className={cn(
-                                    INPUT,
-                                    'w-36',
-                                    errores[`consumos.${p.id}`] &&
-                                        'border-red-600',
-                                )}
-                            />
-                        </span>
-                    ))}
                 <span className="mt-1.5 block text-[12px] leading-4 text-tinta-2">
-                    Sin marcar ninguno: se usa en todos los productos. Con lo
-                    que lleva por pallet, se descuenta solo al cargar la
-                    producción.
+                    Sin marcar ninguno: se usa en todos los productos.
                 </span>
             </Campo>
+            {/* div y no Campo: Campo es un <label> y el interruptor es un botón. */}
+            <div>
+                <span className="mb-2 block text-[14px] leading-[19px] font-medium text-tinta">
+                    Descuento automático
+                </span>
+                <Interruptor
+                    activo={data.descuento_automatico}
+                    onChange={(v) => setData('descuento_automatico', v)}
+                    label="Descontar al cargar la producción"
+                />
+                {data.descuento_automatico &&
+                    productos
+                        .filter((p) => data.productos.includes(p.id))
+                        .map((p) => (
+                            // Cada fila lleva el nombre del producto en el input.
+                            <span
+                                key={p.id}
+                                className="mt-3 flex items-center justify-between gap-3 text-[13px] leading-4 text-grafito"
+                            >
+                                <span>
+                                    {p.nombre}: {data.unidad} por pallet
+                                </span>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    step="any"
+                                    value={data.consumos[p.id] ?? ''}
+                                    onChange={(e) =>
+                                        setData('consumos', {
+                                            ...data.consumos,
+                                            [p.id]:
+                                                e.target.value === ''
+                                                    ? null
+                                                    : Number(e.target.value),
+                                        })
+                                    }
+                                    placeholder="No descuenta"
+                                    aria-label={`${p.nombre}: ${data.unidad} por pallet`}
+                                    aria-invalid={!!errores[`consumos.${p.id}`]}
+                                    className={cn(
+                                        INPUT,
+                                        'w-36',
+                                        errores[`consumos.${p.id}`] &&
+                                            'border-red-600',
+                                    )}
+                                />
+                            </span>
+                        ))}
+                <span className="mt-1.5 block text-[12px] leading-4 text-tinta-2">
+                    Encendido, al cargar producto terminado se descuenta solo lo
+                    que lleva por pallet cada producto marcado. Apagado, el
+                    insumo se descuenta a mano.
+                </span>
+            </div>
         </Ventana>
     );
 }

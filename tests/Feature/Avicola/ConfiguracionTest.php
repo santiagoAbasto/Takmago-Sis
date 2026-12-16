@@ -88,12 +88,12 @@ class ConfiguracionTest extends TestCase
 
         $this->actingAs($admin)->post(route('sistema.config.insumos.store'), [
             'nombre' => 'Cartón violeta', 'categoria' => 'Maples', 'unidad' => 'unidades',
-            'productos' => [$producto->id], 'consumos' => [$producto->id => 2880],
+            'productos' => [$producto->id], 'consumos' => [$producto->id => 2880], 'descuento_automatico' => true,
         ])->assertSessionHasNoErrors();
 
         $this->assertSame(2880.0, (float) Insumo::query()->firstOrFail()->productos()->firstOrFail()->getRelationValue('pivot')?->getAttribute('por_pallet'));
         $this->actingAs($admin)->get(route('sistema.config.insumos.index'))
-            ->assertInertia(fn ($page) => $page->where('insumos.0.consumos.'.$producto->id, 2880)->etc());
+            ->assertInertia(fn ($page) => $page->where('insumos.0.consumos.'.$producto->id, 2880)->where('insumos.0.descuento_automatico', true)->etc());
     }
 
     public function test_solo_ver_no_permite_cambiar_la_configuracion(): void

@@ -9,7 +9,7 @@ import {
     Tarjeta,
     TarjetaTitulo,
 } from '@/components/takmago/ui';
-import { useSistema } from '@/lib/sistema';
+import { cantidad, juntar, texto, useSistema } from '@/lib/sistema';
 import type { Categoria, Producto, Turno } from '@/lib/takmago';
 import { etiquetaProducto, fmt } from '@/lib/takmago';
 import { cn } from '@/lib/utils';
@@ -103,6 +103,24 @@ export default function ProduccionCreate({
         : !data.cajones && !data.pallets;
     const bulto = sistema.unidades.bulto[1];
     const elegido = productos.find((p) => p.id === data.producto_id);
+    // Los contadores se suman (1 pallet + 3 paquetes + 40 sueltas): el total muestra lo que se va a registrar.
+    const total = elegido
+        ? juntar(
+              sistema,
+              {
+                  pallets: data.pallets,
+                  bultos: data.cajones,
+                  unidades: data.unidades,
+              },
+              elegido,
+          )
+        : 0;
+    const totalEnCuenta = cantidad(
+        sistema,
+        sistema.unidades.cuenta === 'bulto' ? 'bulto' : 'unidad',
+        total,
+    );
+    const totalPartido = texto(sistema, total, elegido, { pallets: true });
     const editable = auth.user.permisos.produccion === 'editar';
 
     const registrar = () => {
@@ -214,7 +232,7 @@ export default function ProduccionCreate({
                                 <TarjetaTitulo
                                     sinRelleno
                                     titulo="2. ¿Cuántas unidades armaste?"
-                                    bajada={`Completá este, el de ${bulto} o los de pallets.`}
+                                    bajada={`Las sueltas que no completan un ${sistema.unidades.bulto[0]}. Se suman a lo demás.`}
                                 />
                                 <Contador
                                     valor={data.unidades}
@@ -232,7 +250,7 @@ export default function ProduccionCreate({
                                 <TarjetaTitulo
                                     sinRelleno
                                     titulo={`2. ¿Cuántos ${bulto} armaste?`}
-                                    bajada="Completá este, el de unidades o los de pallets."
+                                    bajada="Los que no completan un pallet. Se suman a lo demás."
                                 />
                                 <Contador
                                     valor={data.cajones}
@@ -267,7 +285,7 @@ export default function ProduccionCreate({
                                 <TarjetaTitulo
                                     sinRelleno
                                     titulo="2. ¿Cuántos cajones armaste?"
-                                    bajada="Completá este o el de pallets."
+                                    bajada="Los que no completan un pallet. Se suman a los pallets."
                                 />
                                 <Contador
                                     valor={data.cajones}
@@ -285,7 +303,7 @@ export default function ProduccionCreate({
                                 <TarjetaTitulo
                                     sinRelleno
                                     titulo="2. ¿Cuántos pallets armaste?"
-                                    bajada="Completá este o el de cajones."
+                                    bajada="Pallets completos. Se suman a los cajones."
                                 />
                                 <Contador
                                     valor={data.pallets}
@@ -297,6 +315,18 @@ export default function ProduccionCreate({
                         </>
                     )}
                 </div>
+                {total > 0 && (
+                    <p
+                        aria-live="polite"
+                        className="text-right text-[15px] leading-5 text-grafito"
+                    >
+                        Total a registrar:{' '}
+                        <strong className="font-semibold text-tinta">
+                            {totalEnCuenta}
+                        </strong>
+                        {totalPartido !== totalEnCuenta && ` (${totalPartido})`}
+                    </p>
+                )}
                 {errors.cajones && (
                     <p className="text-[13px] text-red-700">{errors.cajones}</p>
                 )}
