@@ -6,6 +6,7 @@ use App\Enums\Sistema;
 use App\Models\Concerns\DelSistema;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * @property int $id
@@ -35,6 +36,12 @@ class Producto extends Model
         return ($this->sistema ?? Sistema::Avicola)->unidades()['cuenta'] === 'bulto'
             ? $bultos
             : $bultos * (int) $this->maples_por_cajon + $unidades;
+    }
+
+    /** @return BelongsToMany<Insumo, $this> */
+    public function insumos(): BelongsToMany
+    {
+        return $this->belongsToMany(Insumo::class)->withPivot('por_pallet');
     }
 
     protected function casts(): array

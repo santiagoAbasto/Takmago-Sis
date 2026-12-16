@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Sistema\Config;
 
 use App\Http\Controllers\Controller;
 use App\Models\Cliente;
+use App\Models\Pedido;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -28,7 +30,15 @@ class ClienteController extends Controller
 
     public function update(Request $request, Cliente $cliente): RedirectResponse
     {
-        $cliente->update($this->validar($request));
+        $data = $this->validar($request);
+
+        // Si ya tiene pedidos en otro sistema, dejar de compartirlo los dejaría sin cliente.
+        if ($cliente->compartido && ! ($data['compartido'] ?? true)
+            && Pedido::withoutGlobalScope('sistema')->where('cliente_id', $cliente->id)->where('sistema', '!=', $cliente->getRawOriginal('sistema'))->exists()) {
+            throw ValidationException::withMessages(['compartido' => 'Tiene pedidos en otro sistema: tiene que seguir compartido.']);
+        }
+
+        $cliente->update($data);
         $this->toast('Cliente actualizado.');
 
         return back();
@@ -55,6 +65,8 @@ class ClienteController extends Controller
             'lat' => ['nullable', 'numeric', 'between:-90,90'],
             'lng' => ['nullable', 'numeric', 'between:-180,180'],
             'activo' => ['boolean'],
+            // Compartido: lo ven y lo usan todos los sistemas.
+            'compartido' => ['boolean'],
         ]);
     }
 }

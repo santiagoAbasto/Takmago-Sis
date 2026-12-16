@@ -56,13 +56,13 @@ class Insumo extends Model
     }
 
     /**
-     * Producto terminado en el que se usa. Ninguno: se usa en todos.
+     * Producto terminado en el que se usa (ninguno: se usa en todos), con cuánto lleva por pallet (por_pallet).
      *
      * @return BelongsToMany<Producto, $this>
      */
     public function productos(): BelongsToMany
     {
-        return $this->belongsToMany(Producto::class);
+        return $this->belongsToMany(Producto::class)->withPivot('por_pallet');
     }
 
     /** @return HasMany<InsumoMovimiento, $this> */

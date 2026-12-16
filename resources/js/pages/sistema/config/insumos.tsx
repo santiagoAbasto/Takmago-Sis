@@ -37,6 +37,8 @@ type Insumo = {
     stock_minimo: number | null;
     /** Producto terminado en el que se usa (vacío: en todos). */
     productos: number[];
+    /** Por producto: cuánto lleva por pallet, en la unidad del insumo (vacío: no se descuenta solo). */
+    consumos: Record<string, number | null>;
     activo: boolean;
 };
 type Props = {
@@ -94,6 +96,7 @@ function datos(i: Insumo) {
         unidad: i.unidad,
         stock_minimo: i.stock_minimo,
         productos: i.productos,
+        consumos: { ...i.consumos },
         activo: i.activo,
     };
 }
@@ -111,8 +114,9 @@ function Formulario({
     productos: Producto[];
     onCerrar: () => void;
 }) {
-    // Recyclamen avisa cuando un insumo queda bajo y lo asocia a los maples en los que se usa.
-    const completo = useSistema().medidas.length > 0;
+    // Recyclamen avisa cuando un insumo queda bajo; los dos sistemas lo asocian a los productos en los que se usa.
+    const sistema = useSistema();
+    const completo = sistema.medidas.length > 0;
     const { data, setData, post, put, processing, errors } = useForm(
         insumo
             ? datos(insumo)
@@ -124,9 +128,11 @@ function Formulario({
                   unidad: unidades[0] ?? '',
                   stock_minimo: null as number | null,
                   productos: [] as number[],
+                  consumos: {} as Record<string, number | null>,
                   activo: true,
               },
     );
+    const errores = errors as Record<string, string | undefined>;
     const guardar = () =>
         insumo
             ? put(config.insumos.update.url({ insumo: insumo.id }), {
@@ -240,47 +246,83 @@ function Formulario({
                             poco.
                         </span>
                     </Campo>
-                    <Campo
-                        label="Producto terminado asociado"
-                        error={errors.productos}
-                    >
-                        <span className="flex flex-wrap gap-2">
-                            {productos.map((p) => {
-                                const marcado = data.productos.includes(p.id);
-
-                                return (
-                                    <button
-                                        key={p.id}
-                                        type="button"
-                                        aria-pressed={marcado}
-                                        onClick={() =>
-                                            setData(
-                                                'productos',
-                                                marcado
-                                                    ? data.productos.filter(
-                                                          (id) => id !== p.id,
-                                                      )
-                                                    : [...data.productos, p.id],
-                                            )
-                                        }
-                                        className={cn(
-                                            'h-8 cursor-pointer rounded-full border px-3 text-[13px] leading-4 font-medium transition-colors',
-                                            marcado
-                                                ? 'border-verde bg-verde-50 text-verde-texto'
-                                                : 'border-borde bg-white text-grafito hover:bg-gris-menu',
-                                        )}
-                                    >
-                                        {p.nombre}
-                                    </button>
-                                );
-                            })}
-                        </span>
-                        <span className="mt-1.5 block text-[12px] leading-4 text-tinta-2">
-                            Sin marcar ninguno: se usa en todos los productos.
-                        </span>
-                    </Campo>
                 </>
             )}
+            <Campo label="Producto terminado asociado" error={errors.productos}>
+                <span className="flex flex-wrap gap-2">
+                    {productos.map((p) => {
+                        const marcado = data.productos.includes(p.id);
+
+                        return (
+                            <button
+                                key={p.id}
+                                type="button"
+                                aria-pressed={marcado}
+                                onClick={() =>
+                                    setData(
+                                        'productos',
+                                        marcado
+                                            ? data.productos.filter(
+                                                  (id) => id !== p.id,
+                                              )
+                                            : [...data.productos, p.id],
+                                    )
+                                }
+                                className={cn(
+                                    'h-8 cursor-pointer rounded-full border px-3 text-[13px] leading-4 font-medium transition-colors',
+                                    marcado
+                                        ? 'border-verde bg-verde-50 text-verde-texto'
+                                        : 'border-borde bg-white text-grafito hover:bg-gris-menu',
+                                )}
+                            >
+                                {p.nombre}
+                            </button>
+                        );
+                    })}
+                </span>
+                {productos
+                    .filter((p) => data.productos.includes(p.id))
+                    .map((p) => (
+                        // Campo ya es un <label>: cada fila va en <span> y el input lleva su nombre.
+                        <span
+                            key={p.id}
+                            className="mt-3 flex items-center justify-between gap-3 text-[13px] leading-4 text-grafito"
+                        >
+                            <span>
+                                {p.nombre}: {data.unidad} por pallet
+                            </span>
+                            <input
+                                type="number"
+                                min={0}
+                                step="any"
+                                value={data.consumos[p.id] ?? ''}
+                                onChange={(e) =>
+                                    setData('consumos', {
+                                        ...data.consumos,
+                                        [p.id]:
+                                            e.target.value === ''
+                                                ? null
+                                                : Number(e.target.value),
+                                    })
+                                }
+                                placeholder="No descuenta"
+                                aria-label={`${p.nombre}: ${data.unidad} por pallet`}
+                                aria-invalid={!!errores[`consumos.${p.id}`]}
+                                className={cn(
+                                    INPUT,
+                                    'w-36',
+                                    errores[`consumos.${p.id}`] &&
+                                        'border-red-600',
+                                )}
+                            />
+                        </span>
+                    ))}
+                <span className="mt-1.5 block text-[12px] leading-4 text-tinta-2">
+                    Sin marcar ninguno: se usa en todos los productos. Con lo
+                    que lleva por pallet, se descuenta solo al cargar la
+                    producción.
+                </span>
+            </Campo>
         </Ventana>
     );
 }

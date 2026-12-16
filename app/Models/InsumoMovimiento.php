@@ -14,13 +14,14 @@ use Illuminate\Support\Carbon;
  * @property int $deposito_id
  * @property float $cantidad
  * @property string $tipo
+ * @property int|null $stock_movimiento_id producción que generó este consumo automático
  * @property int|null $user_id
  * @property Carbon $created_at
  * @property-read Insumo $insumo
  * @property-read Deposito $deposito
  * @property-read User|null $user
  */
-#[Fillable(['insumo_id', 'deposito_id', 'cantidad', 'tipo', 'user_id', 'created_at'])]
+#[Fillable(['insumo_id', 'deposito_id', 'cantidad', 'tipo', 'stock_movimiento_id', 'user_id', 'created_at'])]
 class InsumoMovimiento extends Model
 {
     use DelSistema;

@@ -1,5 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { Fragment, useState } from 'react';
+import { toast } from 'sonner';
 import { Icono } from '@/components/takmago/icono';
 import {
     Boton,
@@ -38,6 +39,15 @@ type Lote = {
     fecha: string;
     /** Fecha de producción + 4 días (Avícola). */
     vence: string | null;
+    cajones: number;
+};
+/** Un lote en "Editar stock" (Avícola); fecha null es un lote nuevo de hoy. */
+type LoteEditado = {
+    fecha: string | null;
+    vence: string | null;
+    /** Cajones al abrir la edición: solo se manda lo que cambió. */
+    inicial: number;
+    pallets: number;
     cajones: number;
 };
 type Ultimo = {
@@ -144,6 +154,8 @@ export default function StockIndex({
         /** Bultos: cajones o paquetes. */
         cajones: number;
         unidades: number;
+        /** Avícola corrige lote por lote: así cada lote conserva su vencimiento para los pedidos. */
+        lotes?: LoteEditado[];
     } | null>(null);
     const ultimoDe = new Map(ultimos.map((u) => [u.producto_id, u]));
 
@@ -228,24 +240,36 @@ export default function StockIndex({
         ? unir(sistema, partesTotales)
         : palletsYCajones(totales);
     const unidadTotal = porUnidad ? sistema.unidades.unidad[1] : 'cajones';
+    const deLote = (l: LoteEditado, p: Producto) =>
+        juntar(sistema, { pallets: l.pallets, bultos: l.cajones }, p);
     const nuevoTotal = (p: Producto) =>
-        editando
-            ? juntar(
-                  sistema,
-                  {
-                      pallets: editando.pallets,
-                      bultos: editando.cajones,
-                      unidades: editando.unidades,
-                  },
-                  p,
-              )
-            : 0;
+        editando?.lotes
+            ? editando.lotes.reduce((s, l) => s + deLote(l, p), 0)
+            : editando
+              ? juntar(
+                    sistema,
+                    {
+                        pallets: editando.pallets,
+                        bultos: editando.cajones,
+                        unidades: editando.unidades,
+                    },
+                    p,
+                )
+              : 0;
     const enDeposito = (id: number, dep: number) =>
         lotes
             .filter((l) => l.producto_id === id && l.deposito_id === dep)
             .reduce((s, l) => s + l.cajones, 0);
     const editar = (p: Producto, dep: number) => {
         const d = partir(sistema, Math.max(0, enDeposito(p.id, dep)), p);
+        const propios = lotes
+            .filter(
+                (l) =>
+                    l.producto_id === p.id &&
+                    l.deposito_id === dep &&
+                    l.cajones !== 0,
+            )
+            .sort((a, b) => a.fecha.localeCompare(b.fecha));
 
         setEditando({
             id: p.id,
@@ -253,8 +277,33 @@ export default function StockIndex({
             pallets: d.pallets,
             cajones: d.bultos,
             unidades: d.unidades,
+            // Sin stock en el depósito: un lote nuevo de hoy. Un faltante (lote en negativo) se muestra en 0.
+            lotes: sistema.vencimientos
+                ? (propios.length
+                      ? propios
+                      : [{ fecha: null, vence: null, cajones: 0 }]
+                  ).map((l) => {
+                      const x = partir(sistema, Math.max(0, l.cajones), p);
+
+                      return {
+                          fecha: l.fecha,
+                          vence: l.vence,
+                          inicial: Math.max(0, l.cajones),
+                          pallets: x.pallets,
+                          cajones: x.bultos,
+                      };
+                  })
+                : undefined,
         });
     };
+    const cambiarLote = (i: number, cambios: Partial<LoteEditado>) =>
+        editando &&
+        setEditando({
+            ...editando,
+            lotes: editando.lotes?.map((l, j) =>
+                j === i ? { ...l, ...cambios } : l,
+            ),
+        });
     const url = (dep?: number) =>
         stock.index.url({}, { query: dep ? { deposito: dep } : {} });
     const alternar = (id: number) =>
@@ -268,15 +317,41 @@ export default function StockIndex({
         }
 
         const p = productos.find((x) => x.id === editando.id);
+
+        if (!p) {
+            return;
+        }
+
+        const cambiados = editando.lotes?.filter(
+            (l) => deLote(l, p) !== l.inicial,
+        );
+
+        if (cambiados && !cambiados.length) {
+            setEditando(null);
+
+            return;
+        }
+
         router.put(
             stock.ajustar.url(),
             {
                 producto_id: editando.id,
                 deposito_id: editando.deposito,
-                // Pallets + bultos (+ sueltas en Recyclamen), en la unidad en que se cuenta el stock.
-                cajones: p ? nuevoTotal(p) : editando.cajones,
+                // Avícola: cada lote que cambió. Recyclamen: pallets + bultos + sueltas, en la unidad en que se cuenta.
+                ...(cambiados
+                    ? {
+                          lotes: cambiados.map((l) => ({
+                              fecha: l.fecha,
+                              cajones: deLote(l, p),
+                          })),
+                      }
+                    : { cajones: nuevoTotal(p) }),
             },
-            { preserveScroll: true, onSuccess: () => setEditando(null) },
+            {
+                preserveScroll: true,
+                onSuccess: () => setEditando(null),
+                onError: (e) => toast.error(Object.values(e)[0]),
+            },
         );
     };
 
@@ -402,6 +477,9 @@ export default function StockIndex({
                                 const u = ultimoDe.get(p.id);
                                 const abierto = abiertos.includes(p.id);
                                 const enEdicion = editando?.id === p.id;
+                                const editLotes = enEdicion
+                                    ? editando.lotes
+                                    : undefined;
                                 const enTotal = enEdicion
                                     ? total -
                                       enDeposito(p.id, editando.deposito) +
@@ -565,7 +643,8 @@ export default function StockIndex({
                                                             'font-semibold',
                                                         )}
                                                     >
-                                                        {enEdicion ? (
+                                                        {enEdicion &&
+                                                        !editLotes ? (
                                                             <input
                                                                 aria-label="Pallets"
                                                                 type="number"
@@ -595,7 +674,19 @@ export default function StockIndex({
                                                                 autoFocus
                                                             />
                                                         ) : (
-                                                            fmt(d.pallets)
+                                                            fmt(
+                                                                editLotes
+                                                                    ? editLotes.reduce(
+                                                                          (
+                                                                              s,
+                                                                              l,
+                                                                          ) =>
+                                                                              s +
+                                                                              l.pallets,
+                                                                          0,
+                                                                      )
+                                                                    : d.pallets,
+                                                            )
                                                         )}
                                                     </Td>
                                                     <Td
@@ -604,7 +695,8 @@ export default function StockIndex({
                                                             'font-semibold',
                                                         )}
                                                     >
-                                                        {enEdicion ? (
+                                                        {enEdicion &&
+                                                        !editLotes ? (
                                                             <input
                                                                 aria-label="Cajones"
                                                                 type="number"
@@ -633,7 +725,19 @@ export default function StockIndex({
                                                                 }
                                                             />
                                                         ) : (
-                                                            fmt(d.cajones)
+                                                            fmt(
+                                                                editLotes
+                                                                    ? editLotes.reduce(
+                                                                          (
+                                                                              s,
+                                                                              l,
+                                                                          ) =>
+                                                                              s +
+                                                                              l.cajones,
+                                                                          0,
+                                                                      )
+                                                                    : d.cajones,
+                                                            )
                                                         )}
                                                     </Td>
                                                 </>
@@ -731,8 +835,24 @@ export default function StockIndex({
                                                             onClick={() =>
                                                                 editar(
                                                                     p,
+                                                                    // En "Todos" abre el depósito donde más stock tiene el producto.
                                                                     deposito ??
-                                                                        depositos[0] ??
+                                                                        [
+                                                                            ...depositos,
+                                                                        ].sort(
+                                                                            (
+                                                                                a,
+                                                                                b,
+                                                                            ) =>
+                                                                                enDeposito(
+                                                                                    p.id,
+                                                                                    b,
+                                                                                ) -
+                                                                                enDeposito(
+                                                                                    p.id,
+                                                                                    a,
+                                                                                ),
+                                                                        )[0] ??
                                                                         tabs[0]
                                                                             .id,
                                                                 )
@@ -743,7 +863,7 @@ export default function StockIndex({
                                                     ))}
                                             </Td>
                                         </tr>
-                                        {abierto && (
+                                        {(abierto || editLotes) && (
                                             <>
                                                 <tr className="border-b border-linea-suave bg-gris">
                                                     <th className="h-[34px] pl-[100px] text-left text-[11px] leading-[normal] font-semibold tracking-[0.04em] text-tinta-3 uppercase">
@@ -765,142 +885,273 @@ export default function StockIndex({
                                                         Días en stock · Vence
                                                     </th>
                                                 </tr>
-                                                {porFecha.map(([f, delDia]) => {
-                                                    const cajones =
-                                                        delDia.reduce(
-                                                            (s, l) =>
-                                                                s + l.cajones,
-                                                            0,
-                                                        );
-                                                    const vence =
-                                                        delDia[0].vence;
-                                                    const dias = diasDesde(f);
-                                                    const rojo =
-                                                        cajones > 0 &&
-                                                        dias > DIAS_VENCE;
-                                                    const dl = enPallets(
-                                                        delDia,
-                                                        p.cajones_por_pallet,
-                                                    );
-
-                                                    return (
-                                                        <tr
-                                                            key={f}
-                                                            className={cn(
-                                                                'h-[52px] border-b border-linea-suave',
-                                                                rojo
-                                                                    ? 'bg-red-100'
-                                                                    : 'bg-gris',
-                                                            )}
-                                                        >
-                                                            <td className="pl-[100px]">
-                                                                <span className="flex items-center gap-2.5">
-                                                                    <Icono
-                                                                        nombre="calendario"
-                                                                        size={
-                                                                            14
-                                                                        }
-                                                                        className={
-                                                                            rojo
-                                                                                ? 'text-red-700'
-                                                                                : 'text-grafito'
-                                                                        }
-                                                                    />
-                                                                    <span
-                                                                        className={cn(
-                                                                            'text-[14px] leading-[normal] font-semibold',
-                                                                            rojo
-                                                                                ? 'text-red-700'
-                                                                                : 'text-tinta',
-                                                                        )}
-                                                                    >
-                                                                        {fecha(
-                                                                            f,
-                                                                        )}
-                                                                    </span>
+                                                {editLotes?.map((l, i) => (
+                                                    <tr
+                                                        key={l.fecha ?? 'nuevo'}
+                                                        className="h-[52px] border-b border-linea-suave bg-verde-50"
+                                                    >
+                                                        <td className="pl-[100px]">
+                                                            <span className="flex items-center gap-2.5">
+                                                                <Icono
+                                                                    nombre="calendario"
+                                                                    size={14}
+                                                                    className="text-grafito"
+                                                                />
+                                                                <span className="text-[14px] leading-[normal] font-semibold text-tinta">
+                                                                    {l.fecha
+                                                                        ? fecha(
+                                                                              l.fecha,
+                                                                          )
+                                                                        : 'Hoy'}
+                                                                </span>
+                                                                {l.fecha && (
                                                                     <span className="text-[12px] leading-[normal] text-tinta-2">
-                                                                        {dias ===
-                                                                        0
+                                                                        {diasDesde(
+                                                                            l.fecha,
+                                                                        ) === 0
                                                                             ? 'Hoy'
                                                                             : diaSemana(
-                                                                                  f,
+                                                                                  l.fecha,
                                                                               )}
                                                                     </span>
-                                                                </span>
-                                                            </td>
-                                                            <td
-                                                                className={cn(
-                                                                    NUM,
-                                                                    'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
                                                                 )}
-                                                            >
-                                                                {fmt(
-                                                                    dl.pallets,
-                                                                )}
-                                                            </td>
-                                                            <td
-                                                                className={cn(
-                                                                    NUM,
-                                                                    'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
-                                                                )}
-                                                            >
-                                                                {fmt(
-                                                                    dl.cajones,
-                                                                )}
-                                                            </td>
-                                                            <td
-                                                                className={cn(
-                                                                    NUM,
-                                                                    'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
-                                                                )}
-                                                            >
-                                                                {fmt(cajones)}
-                                                            </td>
-                                                            <td
-                                                                className="pl-4 text-[14px]"
-                                                                colSpan={2}
-                                                            >
-                                                                {rojo ? (
-                                                                    <span className="inline-flex h-[23px] items-center rounded-full bg-red-100 px-2.5 text-[12px] font-semibold text-red-700">
-                                                                        {diasTexto(
-                                                                            dias,
-                                                                        )}{' '}
-                                                                        ·
-                                                                        {vence
-                                                                            ? ` venció el ${cortaFecha(vence)}`
-                                                                            : ' por vencer'}
-                                                                    </span>
-                                                                ) : cajones <
-                                                                  0 ? (
-                                                                    <span className="text-[12px] font-semibold text-red-700">
-                                                                        Falta
-                                                                        cargar
-                                                                        producción
-                                                                    </span>
-                                                                ) : (
-                                                                    <span className="text-tinta-2">
-                                                                        {diasTexto(
-                                                                            dias,
-                                                                        )}
-                                                                        {vence &&
-                                                                            ` · vence el ${cortaFecha(vence)}`}
-                                                                    </span>
-                                                                )}
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })}
-                                                {!porFecha.length && (
-                                                    <tr className="bg-gris">
+                                                            </span>
+                                                        </td>
+                                                        {(
+                                                            [
+                                                                [
+                                                                    'pallets',
+                                                                    'Pallets',
+                                                                ],
+                                                                [
+                                                                    'cajones',
+                                                                    'Cajones',
+                                                                ],
+                                                            ] as const
+                                                        ).map(
+                                                            ([
+                                                                clave,
+                                                                etiqueta,
+                                                            ]) => (
+                                                                <td
+                                                                    key={clave}
+                                                                    className={cn(
+                                                                        NUM,
+                                                                        'pr-2 pl-4',
+                                                                    )}
+                                                                >
+                                                                    <input
+                                                                        aria-label={`${etiqueta} del lote ${l.fecha ? fecha(l.fecha) : 'de hoy'}`}
+                                                                        type="number"
+                                                                        min={0}
+                                                                        value={
+                                                                            l[
+                                                                                clave
+                                                                            ]
+                                                                        }
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) =>
+                                                                            cambiarLote(
+                                                                                i,
+                                                                                {
+                                                                                    [clave]:
+                                                                                        Math.max(
+                                                                                            0,
+                                                                                            Number(
+                                                                                                e
+                                                                                                    .target
+                                                                                                    .value,
+                                                                                            ),
+                                                                                        ),
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                        className={
+                                                                            CAMPO
+                                                                        }
+                                                                        autoFocus={
+                                                                            i ===
+                                                                                0 &&
+                                                                            clave ===
+                                                                                'pallets'
+                                                                        }
+                                                                    />
+                                                                </td>
+                                                            ),
+                                                        )}
                                                         <td
-                                                            colSpan={6}
-                                                            className="h-[52px] pl-[100px] text-[13px] text-tinta-2"
+                                                            className={cn(
+                                                                NUM,
+                                                                'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
+                                                            )}
                                                         >
-                                                            Sin stock en este
-                                                            depósito.
+                                                            {fmt(deLote(l, p))}
+                                                        </td>
+                                                        <td
+                                                            className="pl-4 text-[14px] text-tinta-2"
+                                                            colSpan={2}
+                                                        >
+                                                            {l.fecha
+                                                                ? diasTexto(
+                                                                      diasDesde(
+                                                                          l.fecha,
+                                                                      ),
+                                                                  )
+                                                                : 'Lote nuevo'}
+                                                            {l.vence &&
+                                                                ` · vence el ${cortaFecha(l.vence)}`}
                                                         </td>
                                                     </tr>
-                                                )}
+                                                ))}
+                                                {!editLotes &&
+                                                    porFecha.map(
+                                                        ([f, delDia]) => {
+                                                            const cajones =
+                                                                delDia.reduce(
+                                                                    (s, l) =>
+                                                                        s +
+                                                                        l.cajones,
+                                                                    0,
+                                                                );
+                                                            const vence =
+                                                                delDia[0].vence;
+                                                            const dias =
+                                                                diasDesde(f);
+                                                            const rojo =
+                                                                cajones > 0 &&
+                                                                dias >
+                                                                    DIAS_VENCE;
+                                                            const dl =
+                                                                enPallets(
+                                                                    delDia,
+                                                                    p.cajones_por_pallet,
+                                                                );
+
+                                                            return (
+                                                                <tr
+                                                                    key={f}
+                                                                    className={cn(
+                                                                        'h-[52px] border-b border-linea-suave',
+                                                                        rojo
+                                                                            ? 'bg-red-100'
+                                                                            : 'bg-gris',
+                                                                    )}
+                                                                >
+                                                                    <td className="pl-[100px]">
+                                                                        <span className="flex items-center gap-2.5">
+                                                                            <Icono
+                                                                                nombre="calendario"
+                                                                                size={
+                                                                                    14
+                                                                                }
+                                                                                className={
+                                                                                    rojo
+                                                                                        ? 'text-red-700'
+                                                                                        : 'text-grafito'
+                                                                                }
+                                                                            />
+                                                                            <span
+                                                                                className={cn(
+                                                                                    'text-[14px] leading-[normal] font-semibold',
+                                                                                    rojo
+                                                                                        ? 'text-red-700'
+                                                                                        : 'text-tinta',
+                                                                                )}
+                                                                            >
+                                                                                {fecha(
+                                                                                    f,
+                                                                                )}
+                                                                            </span>
+                                                                            <span className="text-[12px] leading-[normal] text-tinta-2">
+                                                                                {dias ===
+                                                                                0
+                                                                                    ? 'Hoy'
+                                                                                    : diaSemana(
+                                                                                          f,
+                                                                                      )}
+                                                                            </span>
+                                                                        </span>
+                                                                    </td>
+                                                                    <td
+                                                                        className={cn(
+                                                                            NUM,
+                                                                            'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
+                                                                        )}
+                                                                    >
+                                                                        {fmt(
+                                                                            dl.pallets,
+                                                                        )}
+                                                                    </td>
+                                                                    <td
+                                                                        className={cn(
+                                                                            NUM,
+                                                                            'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
+                                                                        )}
+                                                                    >
+                                                                        {fmt(
+                                                                            dl.cajones,
+                                                                        )}
+                                                                    </td>
+                                                                    <td
+                                                                        className={cn(
+                                                                            NUM,
+                                                                            'pr-2 pl-4 text-[14px] leading-[normal] font-semibold',
+                                                                        )}
+                                                                    >
+                                                                        {fmt(
+                                                                            cajones,
+                                                                        )}
+                                                                    </td>
+                                                                    <td
+                                                                        className="pl-4 text-[14px]"
+                                                                        colSpan={
+                                                                            2
+                                                                        }
+                                                                    >
+                                                                        {rojo ? (
+                                                                            <span className="inline-flex h-[23px] items-center rounded-full bg-red-100 px-2.5 text-[12px] font-semibold text-red-700">
+                                                                                {diasTexto(
+                                                                                    dias,
+                                                                                )}{' '}
+                                                                                ·
+                                                                                {vence
+                                                                                    ? ` venció el ${cortaFecha(vence)}`
+                                                                                    : ' por vencer'}
+                                                                            </span>
+                                                                        ) : cajones <
+                                                                          0 ? (
+                                                                            <span className="text-[12px] font-semibold text-red-700">
+                                                                                Falta
+                                                                                cargar
+                                                                                producción
+                                                                            </span>
+                                                                        ) : (
+                                                                            <span className="text-tinta-2">
+                                                                                {diasTexto(
+                                                                                    dias,
+                                                                                )}
+                                                                                {vence &&
+                                                                                    ` · vence el ${cortaFecha(vence)}`}
+                                                                            </span>
+                                                                        )}
+                                                                    </td>
+                                                                </tr>
+                                                            );
+                                                        },
+                                                    )}
+                                                {!porFecha.length &&
+                                                    !editLotes && (
+                                                        <tr className="bg-gris">
+                                                            <td
+                                                                colSpan={6}
+                                                                className="h-[52px] pl-[100px] text-[13px] text-tinta-2"
+                                                            >
+                                                                Sin stock en
+                                                                este depósito.
+                                                            </td>
+                                                        </tr>
+                                                    )}
                                             </>
                                         )}
                                     </Fragment>

@@ -85,7 +85,7 @@ function Editar({
     onCerrar: () => void;
 }) {
     const sistema = useSistema();
-    const { data, setData, put, processing, errors } = useForm({
+    const { data, setData, put, processing, errors, transform } = useForm({
         producto_id: registro.producto_id,
         deposito_id: registro.deposito_id,
         turno: registro.turno,
@@ -99,12 +99,19 @@ function Editar({
             titulo="Editar registro"
             bajada={`Cargado por ${registro.user?.name ?? '—'} el ${fecha(registro.created_at)} a las ${hora(registro.created_at)} hs.`}
             guardando={processing}
-            onGuardar={() =>
+            onGuardar={() => {
+                // El total se edita en la unidad de conteo. En Recyclamen son unidades: si fuera como "cajones",
+                // el servidor lo tomaría como paquetes y lo multiplicaría por 125.
+                transform((d) =>
+                    sistema.unidades.cuenta === 'unidad'
+                        ? { ...d, unidades: d.cajones, cajones: 0 }
+                        : d,
+                );
                 put(produccion.update.url({ movimiento: registro.id }), {
                     preserveScroll: true,
                     onSuccess: onCerrar,
-                })
-            }
+                });
+            }}
         >
             <Campo label="Producto" error={errors.producto_id}>
                 <Lista

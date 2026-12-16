@@ -215,6 +215,27 @@ class HojaRutaController extends Controller
         return back();
     }
 
+    /**
+     * Cancela la hoja: sus pedidos sin entregar vuelven a «Listo para entregar», sin hoja, y si ya habían salido
+     * el stock vuelve al depósito. Lo entregado queda como está.
+     */
+    public function cancelar(Request $request, HojaRuta $hojaRuta): RedirectResponse
+    {
+        abort_if($request->user()->esChofer(), 403);
+
+        DB::transaction(function () use ($hojaRuta, $request) {
+            $hojaRuta->update(['estado' => 'cancelada']);
+
+            foreach ($hojaRuta->pedidos()->whereIn('estado', ['para_despachar', 'en_camino'])->get() as $pedido) {
+                $pedido->update(['estado' => 'para_despachar', 'hoja_ruta_id' => null, 'orden_ruta' => null]);
+                $pedido->syncStock($request->user()->id);
+            }
+        });
+        $this->toast('Hoja de ruta cancelada: los pedidos volvieron a «Listo para entregar» y el stock al depósito.');
+
+        return to_route('sistema.hoja-ruta.index');
+    }
+
     public function estado(Request $request, Pedido $pedido): RedirectResponse
     {
         $user = $request->user();

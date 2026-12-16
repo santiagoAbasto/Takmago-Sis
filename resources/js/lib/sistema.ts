@@ -24,7 +24,6 @@ export type Sistema = {
         producto: string;
     };
     /** Pallets de tamaño fijo, en unidades, que se cargan en Producto terminado (Recyclamen: 3500 y 4000). */
-    palletsDeUnidades: number[];
     multiDeposito: boolean;
     vencimientos: boolean;
     categorias: Record<string, string>;

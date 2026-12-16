@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
  * @property int $producto_id
  * @property int $deposito_id
  * @property Carbon $fecha_produccion
+ * @property Carbon|null $lote fecha de producción del lote del que sale (una salida que eligió vencimiento)
  * @property int $cajones
  * @property string $tipo
  * @property string|null $turno
@@ -24,14 +25,14 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $user
  * @property-read Pedido|null $pedido
  */
-#[Fillable(['producto_id', 'deposito_id', 'fecha_produccion', 'cajones', 'tipo', 'turno', 'user_id', 'pedido_id', 'created_at'])]
+#[Fillable(['producto_id', 'deposito_id', 'fecha_produccion', 'lote', 'cajones', 'tipo', 'turno', 'user_id', 'pedido_id', 'created_at'])]
 class StockMovimiento extends Model
 {
     use DelSistema;
 
     protected function casts(): array
     {
-        return ['fecha_produccion' => 'date:Y-m-d', 'cajones' => 'integer'];
+        return ['fecha_produccion' => 'date:Y-m-d', 'lote' => 'date:Y-m-d', 'cajones' => 'integer'];
     }
 
     /** @return BelongsTo<Producto, $this> */

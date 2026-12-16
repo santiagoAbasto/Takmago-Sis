@@ -92,14 +92,43 @@ class PedidoFlujoTest extends TestCase
         $this->assertSame(-10, Stock::totales()->first());
     }
 
-    public function test_un_pedido_que_no_salio_se_borra(): void
+    public function test_borrar_un_pedido_pide_motivo_devuelve_el_stock_y_queda_en_eliminados(): void
     {
+        $this->producir(100, '2026-12-01');
         $admin = $this->admin();
-        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('pendiente', 5, $admin->id));
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('entregado', 30, $admin->id));
+        $pedido = Pedido::firstOrFail();
+        $this->assertSame(70, Stock::totales()->first());
 
-        $this->actingAs($admin)->delete(route('sistema.pedidos.destroy', Pedido::firstOrFail()))->assertRedirect(route('sistema.pedidos.index'));
+        $this->actingAs($admin)->delete(route('sistema.pedidos.destroy', $pedido))->assertSessionHasErrors('motivo');
+        $this->actingAs($admin)->delete(route('sistema.pedidos.destroy', $pedido), ['motivo' => 'Se cargó dos veces'])
+            ->assertRedirect(route('sistema.pedidos.index'));
 
         $this->assertSame(0, Pedido::count());
+        $this->assertSame(100, Stock::totales()->first(), 'aunque ya había salido, el stock vuelve');
+        $borrado = Pedido::onlyTrashed()->firstOrFail();
+        $this->assertSame('cancelado', $borrado->estado);
+        $this->assertSame(['eliminado', 'Se cargó dos veces', $admin->id], [$borrado->historial()->value('accion'), $borrado->historial()->value('motivo'), $borrado->historial()->value('user_id')]);
+        $this->actingAs($admin)->get(route('sistema.pedidos.index', ['eliminados' => 1, 'dias' => 'todos']))
+            ->assertInertia(fn ($page) => $page->where('pedidos.data.0.id', $pedido->id)->where('pedidos.data.0.historial.0.motivo', 'Se cargó dos veces')->etc());
+    }
+
+    public function test_cancelar_pide_motivo_y_devuelve_el_stock_aunque_ya_haya_salido(): void
+    {
+        $this->producir(100, '2026-12-01');
+        $admin = $this->admin();
+        $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('entregado', 30, $admin->id));
+        $pedido = Pedido::firstOrFail();
+
+        $this->actingAs($admin)->put(route('sistema.pedidos.update', $pedido), $this->datosPedido('cancelado', 30, $admin->id))
+            ->assertSessionHasErrors('motivo');
+        $this->actingAs($admin)->put(route('sistema.pedidos.update', $pedido), [...$this->datosPedido('cancelado', 30, $admin->id), 'motivo' => 'El cliente lo devolvió'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('cancelado', $pedido->refresh()->estado);
+        $this->assertSame(100, Stock::totales()->first());
+        $this->assertSame('El cliente lo devolvió', $pedido->historial()->value('motivo'));
+        $this->assertSame($admin->id, $pedido->historial()->value('user_id'));
     }
 
     public function test_los_estados_siguen_los_pasos_permitidos(): void
@@ -109,7 +138,7 @@ class PedidoFlujoTest extends TestCase
         $this->actingAs($admin)->post(route('sistema.pedidos.store'), $this->datosPedido('entregado', 30, $admin->id));
         $pedido = Pedido::firstOrFail();
 
-        $this->actingAs($admin)->put(route('sistema.pedidos.update', $pedido), $this->datosPedido('cancelado', 30, $admin->id))
+        $this->actingAs($admin)->put(route('sistema.pedidos.update', $pedido), $this->datosPedido('pendiente', 30, $admin->id))
             ->assertSessionHasErrors('estado');
         $this->actingAs($admin)->patch(route('sistema.hoja-ruta.estado', $pedido), ['estado' => 'para_despachar']);
         $this->assertSame('entregado', $pedido->refresh()->estado);

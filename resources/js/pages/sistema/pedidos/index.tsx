@@ -45,6 +45,8 @@ type Pedido = {
     cliente: { id: number; nombre: string; tipo: string | null };
     vendedor: { id: number; name: string } | null;
     items: Cantidad[];
+    /** Cancelaciones y eliminación, el más nuevo primero: en «Eliminados» se muestra quién y por qué. */
+    historial: { motivo: string; user: { name: string } | null }[];
 };
 
 type Props = {
@@ -55,6 +57,7 @@ type Props = {
         cliente?: string;
         vendedor?: string;
         camion?: string;
+        eliminados?: string;
     };
     tabs: Tab[];
     totalPedidos: number;
@@ -269,6 +272,16 @@ export default function PedidosIndex(props: Props) {
                             onChange={(camion) => filtrar({ camion })}
                         />
                     )}
+                    <SelectFiltro
+                        className={angosto}
+                        etiqueta="Ver"
+                        valor={filtros.eliminados ?? ''}
+                        opciones={[
+                            { valor: '', label: 'Pedidos' },
+                            { valor: '1', label: 'Eliminados' },
+                        ]}
+                        onChange={(eliminados) => filtrar({ eliminados })}
+                    />
                 </Herramientas>
                 <Tabla>
                     <thead>
@@ -404,14 +417,29 @@ export default function PedidosIndex(props: Props) {
                                         />
                                     </Td>
                                     <Td>
-                                        <BadgeEstado
-                                            estado={p.estado}
-                                            label={props.estados[p.estado]}
-                                        />
+                                        {filtros.eliminados ? (
+                                            <>
+                                                <BadgeEstado
+                                                    estado="cancelado"
+                                                    label="Eliminado"
+                                                />
+                                                <span className="mt-1 block text-[12px] leading-4 text-tinta-2">
+                                                    {p.historial[0]?.user
+                                                        ?.name ?? '—'}
+                                                    : {p.historial[0]?.motivo}
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <BadgeEstado
+                                                estado={p.estado}
+                                                label={props.estados[p.estado]}
+                                            />
+                                        )}
                                     </Td>
                                     <Td className="pr-5 pl-0 text-right whitespace-nowrap">
                                         <span className="inline-flex items-center gap-4">
-                                            {editable ? (
+                                            {/* Lo eliminado ya no se abre ni se edita. */}
+                                            {filtros.eliminados ? null : editable ? (
                                                 <>
                                                     <Link
                                                         href={pedidos.edit.url({
@@ -488,8 +516,9 @@ export default function PedidosIndex(props: Props) {
                     abierto
                     onCerrar={() => setBorrar(null)}
                     titulo={`Eliminar el pedido ${numeroPedido(borrar.id)}`}
-                    texto={`Se borra el pedido de ${borrar.cliente.nombre} con todos sus productos. Si ya había descontado stock, el stock vuelve al depósito.`}
+                    texto={`El pedido de ${borrar.cliente.nombre} pasa a «Eliminados» con el motivo y quién lo borró. Si ya había descontado stock, el stock vuelve al depósito.`}
                     accion={pedidos.destroy({ pedido: borrar.id })}
+                    motivo="Motivo de la eliminación"
                 />
             )}
         </>

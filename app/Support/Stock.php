@@ -14,8 +14,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Stock de producto terminado, en cajones.
- * Las salidas (pedidos despachados, ajustes negativos) consumen primero los lotes más viejos (FIFO),
- * así cada lote que queda conserva su fecha de producción y se sabe cuántos días lleva en depósito.
+ * Una salida con lote (el pedido eligió el vencimiento) sale de ese lote; las demás (ajustes negativos,
+ * pedidos sin vencimiento) consumen primero los lotes más viejos (FIFO). Así cada lote que queda conserva
+ * su fecha de producción y se sabe cuántos días lleva en depósito.
  */
 final class Stock
 {
@@ -41,24 +42,44 @@ final class Stock
             ->groupBy(fn ($r) => $r->producto_id.'-'.$r->deposito_id);
 
         $salidas = $base()->where('cajones', '<', 0)
-            ->selectRaw('producto_id, deposito_id, -SUM(cajones) as total')
-            ->groupBy('producto_id', 'deposito_id')
+            ->selectRaw('producto_id, deposito_id, lote, -SUM(cajones) as total')
+            ->groupBy('producto_id', 'deposito_id', 'lote')
             ->toBase()->get()
-            ->keyBy(fn ($r) => $r->producto_id.'-'.$r->deposito_id);
+            ->groupBy(fn ($r) => $r->producto_id.'-'.$r->deposito_id);
 
         $lotes = collect();
         $hoy = Carbon::today()->toDateString();
 
         foreach ($entradas->keys()->merge($salidas->keys())->unique() as $clave) {
             [$productoId, $depositoIdLote] = array_map('intval', explode('-', (string) $clave));
-            $resta = (int) ($salidas[$clave]->total ?? 0);
 
+            /** @var array<string, int> $saldos fecha de producción => cajones, del lote más viejo al más nuevo */
+            $saldos = [];
             foreach ($entradas[$clave] ?? [] as $entrada) {
-                $saldo = (int) $entrada->total - $resta;
+                $dia = Carbon::parse($entrada->fecha_produccion)->toDateString();
+                $saldos[$dia] = ($saldos[$dia] ?? 0) + (int) $entrada->total;
+            }
+
+            // Primero sale de su lote lo que eligió vencimiento; lo que no entra en ese lote y el resto, del más viejo.
+            $resta = 0;
+            foreach ($salidas[$clave] ?? [] as $salida) {
+                $total = (int) $salida->total;
+                $lote = $salida->lote ? Carbon::parse($salida->lote)->toDateString() : null;
+
+                if ($lote !== null && isset($saldos[$lote])) {
+                    $usa = min($total, max(0, $saldos[$lote]));
+                    $saldos[$lote] -= $usa;
+                    $total -= $usa;
+                }
+
+                $resta += $total;
+            }
+
+            foreach ($saldos as $fecha => $cajones) {
+                $saldo = $cajones - $resta;
                 $resta = max(0, -$saldo);
 
                 if ($saldo > 0) {
-                    $fecha = Carbon::parse($entrada->fecha_produccion)->toDateString();
                     $lotes->push([
                         'producto_id' => $productoId,
                         'deposito_id' => $depositoIdLote,
@@ -80,17 +101,15 @@ final class Stock
 
     /**
      * Cajones reservados por pedidos que todavía no salieron, por "producto-deposito".
-     * Con $antesDe, solo los de pedidos con número menor.
      *
      * @return Collection<string, int>
      */
-    public static function reservado(?int $exceptoPedidoId = null, ?int $antesDe = null): Collection
+    public static function reservado(?int $exceptoPedidoId = null): Collection
     {
         return PedidoItem::query()
             ->join('pedidos', 'pedidos.id', '=', 'pedido_items.pedido_id')
             ->whereIn('pedidos.estado', Pedido::RESERVAN)
             ->when($exceptoPedidoId, fn ($q) => $q->where('pedidos.id', '!=', $exceptoPedidoId))
-            ->when($antesDe, fn ($q) => $q->where('pedidos.id', '<', $antesDe))
             ->selectRaw('pedido_items.producto_id, pedido_items.deposito_id, SUM(pedido_items.cajones) as total')
             ->groupBy('pedido_items.producto_id', 'pedido_items.deposito_id')
             ->toBase()->get()
@@ -98,40 +117,78 @@ final class Stock
     }
 
     /**
-     * Vencimiento que le toca a cada producto de un pedido: el del lote más viejo que le queda.
-     * Los pedidos se atienden por número: los lotes viejos se los llevan primero los anteriores que siguen reservando.
-     * Un pedido que está saliendo se lleva lo más viejo que hay en el depósito (así descuenta Stock::lotes).
+     * Vencimientos que hay en stock para elegir en un pedido (Avícola), por "producto-deposito", del más viejo
+     * al más nuevo. Disponibles = cajones del lote − lo que otros pedidos sin salir eligieron de ese vencimiento.
      *
-     * @return Collection<string, string> "producto-deposito" => fecha de vencimiento
+     * @return array<string, list<array{vence: string, disponibles: int}>>
      */
-    public static function vencimientos(?Pedido $pedido = null): Collection
+    public static function vencimientosEnStock(?int $exceptoPedidoId = null): array
     {
         if (! Sistema::actual()?->vencimientos()) {
-            return collect();
+            return [];
         }
 
-        $antes = $pedido && in_array($pedido->estado, Pedido::DESCUENTAN, true)
-            ? collect()
-            : self::reservado($pedido?->id, $pedido?->id);
+        $reservado = PedidoItem::query()
+            ->join('pedidos', 'pedidos.id', '=', 'pedido_items.pedido_id')
+            ->whereIn('pedidos.estado', Pedido::RESERVAN)
+            ->whereNotNull('pedido_items.vencimiento')
+            ->when($exceptoPedidoId, fn ($q) => $q->where('pedidos.id', '!=', $exceptoPedidoId))
+            ->selectRaw('pedido_items.producto_id, pedido_items.deposito_id, pedido_items.vencimiento, SUM(pedido_items.cajones) as total')
+            ->groupBy('pedido_items.producto_id', 'pedido_items.deposito_id', 'pedido_items.vencimiento')
+            ->toBase()->get()
+            ->mapWithKeys(fn ($r) => [$r->producto_id.'-'.$r->deposito_id.'|'.Carbon::parse($r->vencimiento)->toDateString() => (int) $r->total]);
 
-        $vence = [];
-        $saltar = $antes->all();
-
-        foreach (self::lotes()->where('cajones', '>', 0)->sortBy('fecha') as $lote) {
+        $opciones = [];
+        foreach (self::lotes()->where('cajones', '>', 0)->whereNotNull('vence')->sortBy('fecha') as $lote) {
             $clave = $lote['producto_id'].'-'.$lote['deposito_id'];
+            $opciones[$clave][] = [
+                'vence' => (string) $lote['vence'],
+                'disponibles' => $lote['cajones'] - ($reservado[$clave.'|'.$lote['vence']] ?? 0),
+            ];
+        }
 
-            if (isset($vence[$clave]) || $lote['vence'] === null) {
-                continue;
-            }
+        return $opciones;
+    }
 
-            if (($saltar[$clave] ?? 0) < $lote['cajones']) {
-                $vence[$clave] = $lote['vence'];
-            } else {
-                $saltar[$clave] -= $lote['cajones'];
+    /** Fecha de producción del lote que vence en $vence. */
+    public static function loteQueVence(string $vence): string
+    {
+        return Carbon::parse($vence)->subDays(Sistema::DIAS_VENCIMIENTO)->toDateString();
+    }
+
+    /**
+     * Como exigir(), pero por lote: frena si el vencimiento elegido no tiene los cajones que se necesitan.
+     * Se llama después de exigir(), que ya bloqueó las filas de los productos.
+     *
+     * @param  array<string, int>  $necesario  cajones por "producto-deposito|vence"
+     */
+    public static function exigirVencimientos(array $necesario, string $campo, string $motivo): void
+    {
+        $necesario = array_filter($necesario, fn (int $cajones) => $cajones > 0);
+
+        if (! $necesario) {
+            return;
+        }
+
+        $hay = self::lotes()->whereNotNull('vence')
+            ->mapWithKeys(fn ($l) => [$l['producto_id'].'-'.$l['deposito_id'].'|'.$l['vence'] => $l['cajones']]);
+        $codigos = Producto::query()->pluck('codigo', 'id');
+        $depositos = Deposito::query()->pluck('nombre', 'id');
+        $faltan = [];
+
+        foreach ($necesario as $clave => $cajones) {
+            $enLote = (int) ($hay[$clave] ?? 0);
+
+            if ($enLote < $cajones) {
+                [$productoDeposito, $vence] = explode('|', $clave);
+                [$productoId, $depositoId] = explode('-', $productoDeposito);
+                $faltan[] = "{$codigos[$productoId]} en {$depositos[$depositoId]} que vence el ".Carbon::parse($vence)->format('d/m/Y').": hay {$enLote} cajones y se necesitan {$cajones}.";
             }
         }
 
-        return collect($vence);
+        if ($faltan) {
+            throw ValidationException::withMessages([$campo => $motivo.' '.implode(' ', $faltan)]);
+        }
     }
 
     /**

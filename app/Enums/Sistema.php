@@ -96,16 +96,6 @@ enum Sistema: string
         };
     }
 
-    /**
-     * Pallets de tamaño fijo, en unidades, que se cargan en Producto terminado (Recyclamen arma de 3.500 y de 4.000).
-     *
-     * @return list<int>
-     */
-    public function palletsDeUnidades(): array
-    {
-        return $this === self::Recyclamen ? [3500, 4000] : [];
-    }
-
     /** "cajones" o "unidades": en qué se guardan las cantidades. */
     public function unidadDeConteo(): string
     {
@@ -175,7 +165,6 @@ enum Sistema: string
             'secciones' => $this->secciones(),
             'turnos' => $this->turnos(),
             'unidades' => $this->unidades(),
-            'palletsDeUnidades' => $this->palletsDeUnidades(),
             'multiDeposito' => $this->multiDeposito(),
             'vencimientos' => $this->vencimientos(),
             'categorias' => $this->categoriasProducto(),
