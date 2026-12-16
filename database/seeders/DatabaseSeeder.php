@@ -301,12 +301,12 @@ class DatabaseSeeder extends Seeder
             ['ACE', 'Aceite', 'Aceite para la máquina', 'Químicos', 'litros', 100, 40, []],
             ['GRA', 'Grasa', 'Grasa de mantenimiento', 'Químicos', 'tachos', 1.5, 3, []],
             ['PAL', 'Pallets', 'Pallets de madera', 'Pallets y bolsas', 'pallets', 50, 10, $consumo($todos, 1)],
-            // Las bolsas se cuentan por unidad (antes por bulto) y falta su stock en unidades. Se usan las grandes, una por
-            // paquete; las chicas quedaron de reserva por un error y no se descuentan solas.
-            ['B17G', 'Bolsas R17 grandes', 'Bolsas para paquetes R17 · grandes', 'Pallets y bolsas', 'unidades', null, null, $consumo($porMedida('R17'), 28)],
-            ['B17C', 'Bolsas R17 chicas', 'Bolsas para paquetes R17 · chicas', 'Pallets y bolsas', 'unidades', null, null, $porMedida('R17')],
-            ['B13G', 'Bolsas R13 grandes', 'Bolsas para paquetes R13 · grandes', 'Pallets y bolsas', 'unidades', null, null, $consumo($porMedida('R13'), 28)],
-            ['B13C', 'Bolsas R13 chicas', 'Bolsas para paquetes R13 · chicas', 'Pallets y bolsas', 'unidades', null, null, $porMedida('R13')],
+            // Bolsas: stock en pallets, como en el Figma. Se usan las grandes (28 por pallet de maples); las chicas quedaron
+            // de reserva. No descuentan solas hasta saber cuántas bolsas trae un pallet de bolsas.
+            ['B17G', 'Bolsas R17 grandes', 'Bolsas para paquetes R17 · grandes', 'Pallets y bolsas', 'pallets', 3.5, 1, $porMedida('R17')],
+            ['B17C', 'Bolsas R17 chicas', 'Bolsas para paquetes R17 · chicas', 'Pallets y bolsas', 'pallets', 0.25, 1, $porMedida('R17')],
+            ['B13G', 'Bolsas R13 grandes', 'Bolsas para paquetes R13 · grandes', 'Pallets y bolsas', 'pallets', 6, 1, $porMedida('R13')],
+            ['B13C', 'Bolsas R13 chicas', 'Bolsas para paquetes R13 · chicas', 'Pallets y bolsas', 'pallets', 0.25, 1, $porMedida('R13')],
             ['CIN', 'Cinta', 'Cinta de embalar', 'Embalaje', 'cajas', 1, 2, []],
             // Cantidad en stock todavía sin datos en la planilla.
             ['CAR', 'Cartón', 'Cartón para reciclar', 'Materia prima', 'kilos', null, null, $consumo($todos, 350)],

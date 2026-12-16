@@ -169,15 +169,15 @@ class RecyclamenTest extends TestCase
         $migracion = require database_path('migrations/2026_12_16_150000_consumos_por_pallet_de_recyclamen.php');
         $migracion->up();
         $migracion->up(); // Se puede correr de nuevo sin duplicar nada.
+        (require database_path('migrations/2026_12_16_160000_bolsas_de_recyclamen_en_pallets.php'))->up();
 
         $consumo = fn (Insumo $i, Producto $p) => DB::table('insumo_producto')->where('insumo_id', $i->id)->where('producto_id', $p->id)->value('por_pallet');
         $this->assertEquals(1.4, $consumo($akd, $this->producto));
         $this->assertEquals(1.4, $consumo($akd, $natural));
         $this->assertTrue((bool) $akd->fresh()?->descuento_automatico);
-        // Bolsas: por unidad y con el descuento apagado hasta cargar su stock en unidades.
-        $this->assertEquals(28, $consumo($bolsas, $natural));
-        $this->assertNull($consumo($bolsas, $this->producto));
-        $this->assertSame('unidades', $bolsas->fresh()?->unidad);
+        // Bolsas: siguen en pallets (como en el Figma), sin consumo ni descuento hasta saber cuántas trae un pallet.
+        $this->assertNull($consumo($bolsas, $natural));
+        $this->assertSame('pallets', $bolsas->fresh()?->unidad);
         $this->assertFalse((bool) $bolsas->fresh()?->descuento_automatico);
         // El antiespumante no existía: se crea una sola vez, con su consumo en los dos productos.
         $this->assertSame(1, DB::table('insumos')->where('codigo', 'ANT')->count());
