@@ -24,6 +24,9 @@ class HojaRutaController extends Controller
     /** Estados que se ven en la hoja de ruta: listos para salir y ya despachados. */
     private const ESTADOS = ['para_despachar', 'en_camino', 'entregado'];
 
+    /** Lo que todavía no se entregó: figura en la lista, tenga o no hoja de ruta. */
+    private const SIN_ENTREGAR = ['para_despachar', 'en_camino'];
+
     public function index(Request $request): Response
     {
         $f = $request->validate([
@@ -37,9 +40,11 @@ class HojaRutaController extends Controller
         $fecha = $f['fecha'] ?? Carbon::tomorrow()->toDateString();
         $user = $request->user();
 
+        // Lo pendiente de entrega hasta el día elegido, aunque su fecha ya haya pasado (hoy o antes) y aunque ya
+        // tenga hoja de ruta. Al entregarse sale de la lista; su hoja sigue en "Hojas de ruta".
         $delDia = Pedido::query()
-            ->whereIn('estado', self::ESTADOS)
-            ->whereDate('fecha_entrega', $fecha)
+            ->whereIn('estado', self::SIN_ENTREGAR)
+            ->whereDate('fecha_entrega', '<=', $fecha)
             // Cada chofer ve solo lo que tiene que entregar.
             ->when($user->esChofer(), fn ($q) => $q->where('chofer_id', $user->id));
 
@@ -55,7 +60,7 @@ class HojaRutaController extends Controller
                     ->when($numero, fn ($w) => $w->orWhere('id', $numero)));
             })
             ->with(['cliente', 'items:id,pedido_id,producto_id,deposito_id,cajones', 'chofer:id,name', 'hojaRuta:id'])
-            ->orderBy('estado')->latest('id')
+            ->orderBy('estado')->orderBy('fecha_entrega')->latest('id')
             ->get();
 
         $choferes = $this->choferes();
@@ -81,6 +86,12 @@ class HojaRutaController extends Controller
             // En la hoja de ruta se habla de despacho y entrega (así figura en el diseño).
             'estados' => ['para_despachar' => 'Para despachar', 'en_camino' => 'En camino', 'entregado' => 'Entregado'],
             'transiciones' => Pedido::TRANSICIONES,
+            // Las últimas hojas armadas o finalizadas, para volver a verlas después de entregar.
+            'hojas' => HojaRuta::query()
+                ->when($user->esChofer(), fn ($q) => $q->whereHas('pedidos', fn ($p) => $p->where('chofer_id', $user->id)))
+                ->with(['deposito:id,nombre', 'chofer:id,name'])->withCount('pedidos')
+                ->latest('fecha')->latest('id')->limit(15)
+                ->get(['id', 'fecha', 'deposito_id', 'chofer_id', 'camion', 'estado']),
         ]);
     }
 

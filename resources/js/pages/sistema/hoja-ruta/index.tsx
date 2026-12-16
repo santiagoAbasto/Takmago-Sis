@@ -20,6 +20,8 @@ import {
 } from '@/components/takmago/ui';
 import type { Cantidad, Cliente, Deposito, Producto, Tab } from '@/lib/takmago';
 import {
+    fecha,
+    fechaCorta,
     fmt,
     horario,
     numeroPedido,
@@ -37,6 +39,17 @@ type Pedido = {
     cliente: Cliente;
     items: (Cantidad & { deposito_id?: number })[];
     hoja_ruta: { id: number } | null;
+    fecha_entrega: string;
+};
+
+type HojaResumen = {
+    id: number;
+    fecha: string;
+    estado: string;
+    camion: string | null;
+    pedidos_count: number;
+    deposito: { id: number; nombre: string } | null;
+    chofer: { id: number; name: string } | null;
 };
 
 type Props = {
@@ -58,6 +71,7 @@ type Props = {
     localidades: string[];
     camiones: string[];
     estados: Record<string, string>;
+    hojas: HojaResumen[];
     transiciones: Record<string, string[]>;
 };
 
@@ -428,6 +442,15 @@ export default function HojaRutaIndex(props: Props) {
                                         <span className="block font-semibold">
                                             {numeroPedido(p.id)}
                                         </span>
+                                        {p.fecha_entrega < filtros.fecha && (
+                                            <span
+                                                title="Su fecha de entrega ya pasó y todavía no se entregó"
+                                                className="mt-0.5 block text-[12px] leading-4 font-semibold whitespace-nowrap text-amber-700"
+                                            >
+                                                Atrasado ·{' '}
+                                                {fechaCorta(p.fecha_entrega)}
+                                            </span>
+                                        )}
                                         {p.hoja_ruta && (
                                             <Link
                                                 href={hojaRuta.show.url({
@@ -512,9 +535,10 @@ export default function HojaRutaIndex(props: Props) {
                                     colSpan={8}
                                     className="text-center text-[13px] text-tinta-2"
                                 >
-                                    No hay pedidos para entregar este día. Los
-                                    pedidos aparecen acá cuando están «Listos
-                                    para entregar».
+                                    No hay pedidos pendientes de entrega hasta
+                                    este día. Los pedidos aparecen acá cuando
+                                    están «Listos para entregar» y salen cuando
+                                    se entregan.
                                 </Td>
                             </tr>
                         )}
@@ -528,6 +552,88 @@ export default function HojaRutaIndex(props: Props) {
                             : undefined
                     }
                 />
+            </Tarjeta>
+
+            <Tarjeta className="mt-6">
+                <div className="border-b border-linea-suave px-6 py-4">
+                    <h2 className="text-[18px] leading-6 font-semibold text-tinta">
+                        Hojas de ruta
+                    </h2>
+                    <p className="mt-1 text-[13px] leading-[18px] text-tinta-2">
+                        Las últimas 15, armadas y finalizadas. Un pedido
+                        entregado sale de la lista de arriba, pero su hoja queda
+                        acá.
+                    </p>
+                </div>
+                <Tabla>
+                    <thead>
+                        <tr>
+                            <Th>Hoja</Th>
+                            <Th>Fecha</Th>
+                            <Th>Depósito</Th>
+                            <Th>Chofer</Th>
+                            <Th className="text-right">Paradas</Th>
+                            <Th>Estado</Th>
+                            <Th />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {props.hojas.map((h) => (
+                            <tr key={h.id}>
+                                <Td className="font-semibold">
+                                    HR-{String(h.id).padStart(4, '0')}
+                                </Td>
+                                <Td>{fecha(h.fecha)}</Td>
+                                <Td>{h.deposito?.nombre ?? '—'}</Td>
+                                <Td>
+                                    {h.chofer?.name ?? '—'}
+                                    {h.camion && (
+                                        <span className="block text-[12px] text-tinta-2">
+                                            Camión {h.camion}
+                                        </span>
+                                    )}
+                                </Td>
+                                <Td className="pr-6 text-right">
+                                    {fmt(h.pedidos_count)}
+                                </Td>
+                                <Td>
+                                    <span
+                                        className={cn(
+                                            'inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold',
+                                            h.estado === 'despachada'
+                                                ? 'bg-cabecera text-grafito'
+                                                : 'bg-verde-50 text-verde-texto',
+                                        )}
+                                    >
+                                        {h.estado === 'despachada'
+                                            ? 'Finalizada'
+                                            : 'Armada'}
+                                    </span>
+                                </Td>
+                                <Td className="pr-5 text-right">
+                                    <Link
+                                        href={hojaRuta.show.url({
+                                            hojaRuta: h.id,
+                                        })}
+                                        className="text-[13px] font-medium text-verde hover:underline"
+                                    >
+                                        Ver hoja
+                                    </Link>
+                                </Td>
+                            </tr>
+                        ))}
+                        {!props.hojas.length && (
+                            <tr>
+                                <Td
+                                    colSpan={7}
+                                    className="text-center text-[13px] text-tinta-2"
+                                >
+                                    Todavía no se armó ninguna hoja de ruta.
+                                </Td>
+                            </tr>
+                        )}
+                    </tbody>
+                </Tabla>
             </Tarjeta>
         </>
     );

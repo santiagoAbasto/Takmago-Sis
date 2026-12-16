@@ -47,7 +47,7 @@ class PedidoFlujoTest extends TestCase
         $this->assertArrayNotHasKey($primero, Stock::faltantes(), 'el primero se llevó lo que había');
         $this->assertSame([$this->producto->id.'-'.$this->deposito->id => 10], Stock::faltantes()[$segundo]);
 
-        $this->actingAs($admin)->get(route('sistema.pedidos.index'))
+        $this->actingAs($admin)->get(route('sistema.pedidos.index', ['dias' => 'todos']))
             ->assertInertia(fn ($page) => $page
                 ->where('pedidos.data.0.id', $segundo)->where('pedidos.data.0.falta_stock', 'faltan 10 cajones de B1 en Cyclamen')
                 ->where('pedidos.data.1.falta_stock', null));
