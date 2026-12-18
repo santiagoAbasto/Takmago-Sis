@@ -184,6 +184,51 @@ class RecyclamenTest extends TestCase
         $this->assertSame(2, DB::table('insumo_producto')->where('insumo_id', DB::table('insumos')->where('codigo', 'ANT')->value('id'))->count());
     }
 
+    public function test_las_bolsas_pasan_a_unidades_con_el_stock_contado_y_descuentan_solas(): void
+    {
+        $bolsas = Sistema::Recyclamen->usar(function () {
+            $insumo = Insumo::create(['codigo' => 'B17G', 'nombre' => 'Bolsas R17 grandes', 'categoria' => 'Pallets y bolsas', 'unidad' => 'pallets']);
+            InsumoMovimiento::create(['insumo_id' => $insumo->id, 'deposito_id' => $this->deposito->id, 'cantidad' => 3.5, 'tipo' => 'ingreso']);
+
+            return $insumo;
+        });
+        $saldo = fn () => (float) DB::table('insumo_movimientos')->where('insumo_id', $bolsas->id)->sum('cantidad');
+        $migracion = require database_path('migrations/2026_12_18_100000_bolsas_de_recyclamen_en_unidades.php');
+        $migracion->up();
+        $migracion->up(); // Corrida de nuevo no suma otro ajuste.
+
+        // Los 3,5 pallets viejos se reemplazan por las 42.000 bolsas contadas.
+        $this->assertSame(42000.0, $saldo());
+        $this->assertSame('unidades', $bolsas->fresh()?->unidad);
+        $this->assertTrue((bool) $bolsas->fresh()?->descuento_automatico);
+
+        // 1 pallet de R17 (28 paquetes): una bolsa por paquete.
+        $this->actingAs($this->admin())->post(route('sistema.produccion.store'), [
+            'producto_id' => $this->producto->id, 'turno' => 'manana', 'pallets' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(41972.0, $saldo());
+    }
+
+    public function test_el_stock_provisorio_no_pisa_un_stock_real(): void
+    {
+        [$carton, $anti] = Sistema::Recyclamen->usar(function () {
+            $carton = Insumo::create(['codigo' => 'CAR', 'nombre' => 'Cartón', 'categoria' => 'Materia prima', 'unidad' => 'kilos']);
+            $anti = Insumo::create(['codigo' => 'ANT', 'nombre' => 'Antiespumante', 'categoria' => 'Químicos', 'unidad' => 'litros']);
+            // El cartón ya se consumió solo (sin stock cargado); el antiespumante tiene un ingreso real.
+            InsumoMovimiento::create(['insumo_id' => $carton->id, 'deposito_id' => $this->deposito->id, 'cantidad' => -350, 'tipo' => 'consumo']);
+            InsumoMovimiento::create(['insumo_id' => $anti->id, 'deposito_id' => $this->deposito->id, 'cantidad' => 10, 'tipo' => 'ingreso']);
+
+            return [$carton, $anti];
+        });
+        $saldo = fn (Insumo $i) => (float) DB::table('insumo_movimientos')->where('insumo_id', $i->id)->sum('cantidad');
+        $migracion = require database_path('migrations/2026_12_18_110000_stock_provisorio_de_carton_y_antiespumante.php');
+        $migracion->up();
+        $migracion->up();
+
+        $this->assertSame(20000.0, $saldo($carton));
+        $this->assertSame(10.0, $saldo($anti));
+    }
+
     public function test_un_cliente_compartido_se_ve_y_recibe_pedidos_en_los_dos_sistemas(): void
     {
         $admin = $this->admin();
