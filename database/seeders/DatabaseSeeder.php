@@ -297,7 +297,8 @@ class DatabaseSeeder extends Seeder
             ['VER', 'Verde', 'Tinta verde', 'Tintas', 'litros', 2000, 500, $consumo($porColor('verde'), 6.8)],
             ['ROJ', 'Rojo', 'Tinta roja', 'Tintas', 'litros', 500, 300, $consumo($porColor('rosa'), 4.2)],
             ['AKD', 'AKD', 'Encolante AKD', 'Químicos', 'litros', 250, 100, $consumo($todos, 1.4)],
-            ['ANT', 'Antiespumante', 'Antiespumante', 'Químicos', 'litros', null, null, $consumo($todos, 1.4)],
+            // Stock provisorio (inventado): pedir el conteo real antes de salir en serio. Lo mismo el cartón.
+            ['ANT', 'Antiespumante', 'Antiespumante', 'Químicos', 'litros', 200, null, $consumo($todos, 1.4)],
             ['ACE', 'Aceite', 'Aceite para la máquina', 'Químicos', 'litros', 100, 40, []],
             ['GRA', 'Grasa', 'Grasa de mantenimiento', 'Químicos', 'tachos', 1.5, 3, []],
             ['PAL', 'Pallets', 'Pallets de madera', 'Pallets y bolsas', 'pallets', 50, 10, $consumo($todos, 1)],
@@ -308,17 +309,14 @@ class DatabaseSeeder extends Seeder
             ['B13G', 'Bolsas R13 grandes', 'Bolsas para paquetes R13 · grandes', 'Pallets y bolsas', 'unidades', 54600, 1, $consumo($porMedida('R13'), 28)],
             ['B13C', 'Bolsas R13 chicas', 'Bolsas para paquetes R13 · chicas', 'Pallets y bolsas', 'pallets', 0.25, 1, $porMedida('R13')],
             ['CIN', 'Cinta', 'Cinta de embalar', 'Embalaje', 'cajas', 1, 2, []],
-            // Cantidad en stock todavía sin datos en la planilla.
-            ['CAR', 'Cartón', 'Cartón para reciclar', 'Materia prima', 'kilos', null, null, $consumo($todos, 350)],
+            ['CAR', 'Cartón', 'Cartón para reciclar', 'Materia prima', 'kilos', 20000, null, $consumo($todos, 350)],
         ];
         foreach ($insumos as [$codigo, $nombre, $descripcion, $categoria, $unidad, $cantidad, $minimo, $asociados]) {
             // Con consumo por pallet cargado, se descuenta solo al cargar la producción.
             $automatico = collect($asociados)->contains(fn ($v) => is_array($v));
             $insumo = Insumo::create(['codigo' => $codigo, 'nombre' => $nombre, 'descripcion' => $descripcion, 'categoria' => $categoria, 'unidad' => $unidad, 'stock_minimo' => $minimo, 'descuento_automatico' => $automatico]);
             $insumo->productos()->sync($asociados);
-            if ($cantidad !== null) {
-                InsumoMovimiento::create(['insumo_id' => $insumo->id, 'deposito_id' => $deposito->id, 'cantidad' => $cantidad, 'tipo' => 'ingreso', 'user_id' => $admin->id, 'created_at' => $hoy->copy()->subDays(mt_rand(1, 6))->setTime(9, 0)]);
-            }
+            InsumoMovimiento::create(['insumo_id' => $insumo->id, 'deposito_id' => $deposito->id, 'cantidad' => $cantidad, 'tipo' => 'ingreso', 'user_id' => $admin->id, 'created_at' => $hoy->copy()->subDays(mt_rand(1, 6))->setTime(9, 0)]);
         }
     }
 

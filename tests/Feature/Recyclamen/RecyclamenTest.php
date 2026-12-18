@@ -209,6 +209,26 @@ class RecyclamenTest extends TestCase
         $this->assertSame(41972.0, $saldo());
     }
 
+    public function test_el_stock_provisorio_no_pisa_un_stock_real(): void
+    {
+        [$carton, $anti] = Sistema::Recyclamen->usar(function () {
+            $carton = Insumo::create(['codigo' => 'CAR', 'nombre' => 'Cartón', 'categoria' => 'Materia prima', 'unidad' => 'kilos']);
+            $anti = Insumo::create(['codigo' => 'ANT', 'nombre' => 'Antiespumante', 'categoria' => 'Químicos', 'unidad' => 'litros']);
+            // El cartón ya se consumió solo (sin stock cargado); el antiespumante tiene un ingreso real.
+            InsumoMovimiento::create(['insumo_id' => $carton->id, 'deposito_id' => $this->deposito->id, 'cantidad' => -350, 'tipo' => 'consumo']);
+            InsumoMovimiento::create(['insumo_id' => $anti->id, 'deposito_id' => $this->deposito->id, 'cantidad' => 10, 'tipo' => 'ingreso']);
+
+            return [$carton, $anti];
+        });
+        $saldo = fn (Insumo $i) => (float) DB::table('insumo_movimientos')->where('insumo_id', $i->id)->sum('cantidad');
+        $migracion = require database_path('migrations/2026_12_18_110000_stock_provisorio_de_carton_y_antiespumante.php');
+        $migracion->up();
+        $migracion->up();
+
+        $this->assertSame(20000.0, $saldo($carton));
+        $this->assertSame(10.0, $saldo($anti));
+    }
+
     public function test_un_cliente_compartido_se_ve_y_recibe_pedidos_en_los_dos_sistemas(): void
     {
         $admin = $this->admin();
