@@ -184,6 +184,31 @@ class RecyclamenTest extends TestCase
         $this->assertSame(2, DB::table('insumo_producto')->where('insumo_id', DB::table('insumos')->where('codigo', 'ANT')->value('id'))->count());
     }
 
+    public function test_las_bolsas_pasan_a_unidades_con_el_stock_contado_y_descuentan_solas(): void
+    {
+        $bolsas = Sistema::Recyclamen->usar(function () {
+            $insumo = Insumo::create(['codigo' => 'B17G', 'nombre' => 'Bolsas R17 grandes', 'categoria' => 'Pallets y bolsas', 'unidad' => 'pallets']);
+            InsumoMovimiento::create(['insumo_id' => $insumo->id, 'deposito_id' => $this->deposito->id, 'cantidad' => 3.5, 'tipo' => 'ingreso']);
+
+            return $insumo;
+        });
+        $saldo = fn () => (float) DB::table('insumo_movimientos')->where('insumo_id', $bolsas->id)->sum('cantidad');
+        $migracion = require database_path('migrations/2026_12_18_100000_bolsas_de_recyclamen_en_unidades.php');
+        $migracion->up();
+        $migracion->up(); // Corrida de nuevo no suma otro ajuste.
+
+        // Los 3,5 pallets viejos se reemplazan por las 42.000 bolsas contadas.
+        $this->assertSame(42000.0, $saldo());
+        $this->assertSame('unidades', $bolsas->fresh()?->unidad);
+        $this->assertTrue((bool) $bolsas->fresh()?->descuento_automatico);
+
+        // 1 pallet de R17 (28 paquetes): una bolsa por paquete.
+        $this->actingAs($this->admin())->post(route('sistema.produccion.store'), [
+            'producto_id' => $this->producto->id, 'turno' => 'manana', 'pallets' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(41972.0, $saldo());
+    }
+
     public function test_un_cliente_compartido_se_ve_y_recibe_pedidos_en_los_dos_sistemas(): void
     {
         $admin = $this->admin();

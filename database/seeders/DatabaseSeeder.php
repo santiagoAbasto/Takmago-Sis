@@ -301,11 +301,11 @@ class DatabaseSeeder extends Seeder
             ['ACE', 'Aceite', 'Aceite para la máquina', 'Químicos', 'litros', 100, 40, []],
             ['GRA', 'Grasa', 'Grasa de mantenimiento', 'Químicos', 'tachos', 1.5, 3, []],
             ['PAL', 'Pallets', 'Pallets de madera', 'Pallets y bolsas', 'pallets', 50, 10, $consumo($todos, 1)],
-            // Bolsas: stock en pallets, como en el Figma. Se usan las grandes (28 por pallet de maples); las chicas quedaron
-            // de reserva. No descuentan solas hasta saber cuántas bolsas trae un pallet de bolsas.
-            ['B17G', 'Bolsas R17 grandes', 'Bolsas para paquetes R17 · grandes', 'Pallets y bolsas', 'pallets', 3.5, 1, $porMedida('R17')],
+            // Bolsas: se cuentan por unidad (cada bulto trae 300 o 500). Stock que contó Franco el 18/12. Se usan las grandes,
+            // 28 por pallet (una por paquete); las chicas quedaron de reserva y siguen en pallets.
+            ['B17G', 'Bolsas R17 grandes', 'Bolsas para paquetes R17 · grandes', 'Pallets y bolsas', 'unidades', 42000, 1, $consumo($porMedida('R17'), 28)],
             ['B17C', 'Bolsas R17 chicas', 'Bolsas para paquetes R17 · chicas', 'Pallets y bolsas', 'pallets', 0.25, 1, $porMedida('R17')],
-            ['B13G', 'Bolsas R13 grandes', 'Bolsas para paquetes R13 · grandes', 'Pallets y bolsas', 'pallets', 6, 1, $porMedida('R13')],
+            ['B13G', 'Bolsas R13 grandes', 'Bolsas para paquetes R13 · grandes', 'Pallets y bolsas', 'unidades', 54600, 1, $consumo($porMedida('R13'), 28)],
             ['B13C', 'Bolsas R13 chicas', 'Bolsas para paquetes R13 · chicas', 'Pallets y bolsas', 'pallets', 0.25, 1, $porMedida('R13')],
             ['CIN', 'Cinta', 'Cinta de embalar', 'Embalaje', 'cajas', 1, 2, []],
             // Cantidad en stock todavía sin datos en la planilla.
