@@ -1022,7 +1022,7 @@ export default function HojaRutaShow({
                 abierto={cancelar}
                 onCerrar={() => setCancelar(false)}
                 titulo={`Cancelar la hoja HR-${String(hoja.id).padStart(4, '0')}`}
-                texto="Los pedidos sin entregar vuelven a «Listo para entregar», sin hoja, y si ya habían salido el stock vuelve al depósito. Lo entregado queda como está."
+                texto="Los pedidos sin entregar vuelven a «Listo para entregar», sin hoja, y siguen descontando su stock para armarles otra hoja. Lo entregado queda como está."
                 accion={hojaRuta.cancelar({ hojaRuta: hoja.id })}
                 confirmar="Cancelar la hoja"
                 cerrar="Volver"
