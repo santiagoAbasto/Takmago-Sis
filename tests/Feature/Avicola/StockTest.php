@@ -149,7 +149,7 @@ class StockTest extends TestCase
     {
         $this->producir(50, '2026-12-01');
         $this->actingAs($this->admin())->put(route('sistema.stock.ajustar'), [
-            'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'cajones' => 44,
+            'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'cajones' => 44, 'motivo' => 'Se rompieron 6',
         ])->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('stock_movimientos', ['tipo' => 'ajuste', 'cajones' => -6]);
@@ -165,14 +165,14 @@ class StockTest extends TestCase
         // Baja el lote del 3/12 y sube el del 1/12: cada diferencia queda en su lote, no en el más viejo.
         $this->actingAs($this->admin())->put(route('sistema.stock.ajustar'), [
             'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id,
-            'lotes' => [['fecha' => '2026-12-03', 'cajones' => 12], ['fecha' => '2026-12-01', 'cajones' => 15]],
+            'lotes' => [['fecha' => '2026-12-03', 'cajones' => 12], ['fecha' => '2026-12-01', 'cajones' => 15]], 'motivo' => 'Recuento',
         ])->assertSessionHasNoErrors();
         $this->assertSame(['2026-12-01' => 15, '2026-12-03' => 12], $lotes());
 
         // Un lote que ya no está en stock no se puede tocar.
         $this->actingAs($this->admin())->put(route('sistema.stock.ajustar'), [
             'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id,
-            'lotes' => [['fecha' => '2026-12-02', 'cajones' => 5]],
+            'lotes' => [['fecha' => '2026-12-02', 'cajones' => 5]], 'motivo' => 'Recuento',
         ])->assertSessionHasErrors('lotes.0.cajones');
         $this->assertSame(['2026-12-01' => 15, '2026-12-03' => 12], $lotes());
     }
@@ -181,7 +181,7 @@ class StockTest extends TestCase
     {
         $this->actingAs($this->admin())->put(route('sistema.stock.ajustar'), [
             'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id,
-            'lotes' => [['fecha' => null, 'cajones' => 8]],
+            'lotes' => [['fecha' => null, 'cajones' => 8]], 'motivo' => 'Recuento',
         ])->assertSessionHasNoErrors();
 
         $this->assertSame([now()->toDateString() => 8], Stock::lotes()->mapWithKeys(fn ($l) => [$l['fecha'] => $l['cajones']])->all());

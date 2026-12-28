@@ -15,6 +15,8 @@ declare module '@inertiajs/core' {
             sidebarOpen: boolean;
             /** Sistema en el que se está (null en el hub y en el perfil). */
             sistema: Sistema | null;
+            /** Alarma de stock mínimo: cuántos productos e insumos hay que reponer. */
+            avisosStock: number;
             [key: string]: unknown;
         };
     }

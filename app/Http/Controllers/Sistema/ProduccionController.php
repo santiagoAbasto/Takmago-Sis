@@ -164,6 +164,12 @@ class ProduccionController extends Controller
             $request->merge(['deposito_id' => $movimiento->deposito_id ?? $unico->id]);
         }
 
+        // La producción se carga en pallets y bultos, sin unidades sueltas (reunión del 23/12). Un registro viejo que las
+        // tiene se puede editar sin perderlas, pero no sumar más.
+        $total = $movimiento->cajones ?? 0;
+        $porBulto = $movimiento ? (int) $movimiento->producto->maples_por_cajon : 0;
+        $sueltas = $porBulto ? $total % $porBulto : $total;
+
         $data = $request->validate([
             'producto_id' => ['required', $this->activo('productos', $movimiento?->producto_id)],
             'deposito_id' => ['required', $this->activo('depositos', $movimiento?->deposito_id)],
@@ -171,18 +177,16 @@ class ProduccionController extends Controller
             'pallets' => ['nullable', 'integer', 'min:0', 'max:1000'],
             // Bultos: cajones (Avícola) o paquetes (Recyclamen).
             'cajones' => ['nullable', 'integer', 'min:0', 'max:100000'],
-            // Unidades sueltas (Recyclamen, que cuenta en unidades).
-            'unidades' => ['nullable', 'integer', 'min:0', 'max:10000000'],
-        ], ['deposito_id.required' => 'Elegí el depósito.', 'producto_id.required' => 'Elegí el producto.']);
+            'unidades' => ['nullable', 'integer', 'min:0', "max:{$sueltas}"],
+        ], ['unidades.max' => 'La producción se carga en pallets y '.$this->sistema()->unidades()['bulto'][1].', sin unidades sueltas.', 'deposito_id.required' => 'Elegí el depósito.', 'producto_id.required' => 'Elegí el producto.']);
 
         // Todo se suma en la unidad de conteo con las medidas del producto (Configuración → Productos):
-        // 2 pallets + 8 cajones = 2 × cajones por pallet + 8; en Recyclamen, 1 pallet + 3 paquetes + 40 unidades
-        // = 1 × 28 × 125 + 3 × 125 + 40. Si el pallet pasa a ser de 4.000 o 5.000, se cambia ahí.
+        // 2 pallets + 8 cajones = 2 × cajones por pallet + 8; en Recyclamen, 1 pallet + 3 paquetes = 1 × 28 × 125 + 3 × 125.
+        // Si el pallet pasa a ser de 4.000 o 5.000, se cambia ahí.
         $data['cajones'] = Producto::query()->whereKey($data['producto_id'])->firstOrFail()->cantidad((int) ($data['pallets'] ?? 0), (int) ($data['cajones'] ?? 0), (int) ($data['unidades'] ?? 0));
 
         if ($data['cajones'] < 1) {
-            $u = $this->sistema()->unidades();
-            throw ValidationException::withMessages(['cajones' => "Cargá cuántos {$u['bulto'][1]} o {$u[$u['cuenta']][1]} armaste."]);
+            throw ValidationException::withMessages(['cajones' => 'Cargá cuántos pallets o '.$this->sistema()->unidades()['bulto'][1].' armaste.']);
         }
 
         return $data;

@@ -1,5 +1,6 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { Fragment, useState } from 'react';
+import { VentanaAjuste } from '@/components/takmago/ajuste';
 import { Icono } from '@/components/takmago/icono';
 import {
     Boton,
@@ -14,7 +15,12 @@ import {
     Td,
     Th,
 } from '@/components/takmago/ui';
-import { fraccion, leerCantidad, useSistema } from '@/lib/sistema';
+import {
+    cantidadInsumo,
+    fraccion,
+    leerCantidad,
+    useSistema,
+} from '@/lib/sistema';
 import { cuando, fecha, fmt, plural } from '@/lib/takmago';
 import { cn } from '@/lib/utils';
 import stock from '@/routes/sistema/stock';
@@ -26,6 +32,7 @@ type Insumo = {
     descripcion: string | null;
     categoria: string;
     unidad: string;
+    stock_minimo: number | null;
 };
 type Ultimo = {
     insumo_id: number;
@@ -77,7 +84,7 @@ export default function StockInsumos({
      * como en la planilla: "1/4 pallet", "1,5 tachos". Al editar se puede escribir 1/4, 1 1/2 o 3,5.
      */
     const planilla = !sistema.multiDeposito;
-    const editable = auth.user.permisos.stock === 'editar';
+    const editable = auth.user.permisos.ajustes === 'editar';
     const [q, setQ] = useState('');
     const [categoria, setCategoria] = useState('');
     const [editando, setEditando] = useState<{
@@ -87,6 +94,7 @@ export default function StockInsumos({
         /** Lo escrito en Recyclamen, que admite fracciones. */
         texto: string;
     } | null>(null);
+    const [pideMotivo, setPideMotivo] = useState(false);
     const ultimoDe = new Map(ultimos.map((u) => [u.insumo_id, u]));
     const visibles = insumos.filter(
         (i) =>
@@ -114,24 +122,56 @@ export default function StockInsumos({
     };
     const textoValido =
         !editando || !planilla || leerCantidad(editando.texto) !== null;
-    const guardar = () =>
-        editando &&
-        textoValido &&
-        router.put(
-            stock.insumos.ajustar.url(),
-            {
-                insumo_id: editando.id,
-                deposito_id: editando.deposito,
-                cantidad: planilla
-                    ? Math.max(0, leerCantidad(editando.texto) ?? 0)
-                    : editando.cantidad,
-            },
-            { preserveScroll: true, onSuccess: () => setEditando(null) },
-        );
+    const insumoEditado = insumos.find((i) => i.id === editando?.id);
+    const antes = editando ? enDeposito(editando.id, editando.deposito) : 0;
+    const nueva = !editando
+        ? 0
+        : planilla
+          ? Math.max(0, leerCantidad(editando.texto) ?? 0)
+          : editando.cantidad;
+    const guardar = () => {
+        if (!textoValido) {
+            return;
+        }
+
+        if (nueva === antes) {
+            setEditando(null);
+        } else {
+            setPideMotivo(true);
+        }
+    };
 
     return (
         <>
             <Head title="Stock de insumos" />
+            {pideMotivo && editando && (
+                <VentanaAjuste
+                    url={stock.insumos.ajustar.url()}
+                    datos={{
+                        insumo_id: editando.id,
+                        deposito_id: editando.deposito,
+                        cantidad: nueva,
+                    }}
+                    nombre={insumoEditado?.nombre ?? ''}
+                    cambios={[
+                        {
+                            antes: cantidadInsumo(
+                                antes,
+                                insumoEditado?.unidad ?? '',
+                            ),
+                            despues: cantidadInsumo(
+                                nueva,
+                                insumoEditado?.unidad ?? '',
+                            ),
+                        },
+                    ]}
+                    onCerrar={() => setPideMotivo(false)}
+                    onListo={() => {
+                        setPideMotivo(false);
+                        setEditando(null);
+                    }}
+                />
+            )}
             <Encabezado
                 titulo="Stock"
                 bajada={`${plural(insumos.length, 'insumo', 'insumos')} · ${plural(categorias.length, 'categoría', 'categorías')}`}
@@ -272,6 +312,14 @@ export default function StockInsumos({
                                             const u = ultimoDe.get(i.id);
                                             const enEdicion =
                                                 editando?.id === i.id;
+                                            // El mínimo es del total: con un depósito elegido no se puede comparar.
+                                            const minimo = i.stock_minimo ?? 0;
+                                            // Nunca cargado y sin mínimo: todavía no se controla, no avisa (igual que App\Support\Reposicion).
+                                            const hay =
+                                                cantidad ?? (minimo ? 0 : 1);
+                                            const reponer =
+                                                !deposito &&
+                                                (hay <= 0 || hay < minimo);
 
                                             return (
                                                 <tr
@@ -290,6 +338,14 @@ export default function StockInsumos({
                                                                 <span className="block font-semibold">
                                                                     {i.nombre}
                                                                 </span>
+                                                                {reponer && (
+                                                                    <span className="mt-0.5 block text-[12px] leading-4 font-semibold text-amber-700">
+                                                                        Reponer:{' '}
+                                                                        {minimo
+                                                                            ? `mínimo ${cantidadInsumo(minimo, i.unidad)}`
+                                                                            : 'sin stock'}
+                                                                    </span>
+                                                                )}
                                                                 {!planilla && (
                                                                     <span className="mt-0.5 block truncate text-[12px] leading-4 text-tinta-2">
                                                                         {
@@ -325,11 +381,16 @@ export default function StockInsumos({
                                                                         }
                                                                         onKeyDown={(
                                                                             e,
-                                                                        ) =>
-                                                                            e.key ===
-                                                                                'Enter' &&
-                                                                            guardar()
-                                                                        }
+                                                                        ) => {
+                                                                            if (
+                                                                                e.key ===
+                                                                                'Enter'
+                                                                            ) {
+                                                                                // Sin esto, el Enter cae también en el motivo.
+                                                                                e.preventDefault();
+                                                                                guardar();
+                                                                            }
+                                                                        }}
                                                                         className={cn(
                                                                             CAMPO,
                                                                             !textoValido &&

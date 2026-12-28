@@ -23,6 +23,8 @@ export type Producto = {
     cajones_por_pallet: number | null;
     /** Unidades por bulto: maples por cajón o por paquete. */
     maples_por_cajon: number | null;
+    /** En bultos: por debajo avisa que hay que reponer (null: no avisa). */
+    stock_minimo?: number | null;
 };
 
 /** Lo que dice el chip del producto: la medida (R17) si tiene, si no el código (B1). */

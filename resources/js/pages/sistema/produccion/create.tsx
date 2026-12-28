@@ -79,7 +79,7 @@ export default function ProduccionCreate({
 }: Props) {
     const { auth } = usePage().props;
     const sistema = useSistema();
-    // Recyclamen cuenta en unidades: se cargan unidades sueltas y paquetes (bultos) y el servidor los suma.
+    // Se carga en pallets y bultos en los dos sistemas; Recyclamen guarda el total en unidades y las muestra como aclaración.
     const porUnidad = sistema.unidades.cuenta === 'unidad';
     const { data, setData, post, processing, errors, reset } = useForm({
         producto_id: null as number | null,
@@ -87,7 +87,6 @@ export default function ProduccionCreate({
         turno: defaults.turno,
         cajones: 0,
         pallets: 0,
-        unidades: 0,
     });
     const grupos = porUnidad
         ? sistema.medidas.map((m) => ({
@@ -98,20 +97,14 @@ export default function ProduccionCreate({
               label: g.label,
               lista: productos.filter((p) => p.categoria === g.categoria),
           }));
-    const vacio = porUnidad
-        ? !data.cajones && !data.unidades && !data.pallets
-        : !data.cajones && !data.pallets;
+    const vacio = !data.cajones && !data.pallets;
     const bulto = sistema.unidades.bulto[1];
     const elegido = productos.find((p) => p.id === data.producto_id);
-    // Los contadores se suman (1 pallet + 3 paquetes + 40 sueltas): el total muestra lo que se va a registrar.
+    // Los contadores se suman (1 pallet + 3 paquetes): el total muestra lo que se va a registrar.
     const total = elegido
         ? juntar(
               sistema,
-              {
-                  pallets: data.pallets,
-                  bultos: data.cajones,
-                  unidades: data.unidades,
-              },
+              { pallets: data.pallets, bultos: data.cajones },
               elegido,
           )
         : 0;
@@ -126,8 +119,7 @@ export default function ProduccionCreate({
     const registrar = () => {
         post(produccion.store.url(), {
             preserveScroll: true,
-            onSuccess: () =>
-                reset('producto_id', 'cajones', 'pallets', 'unidades'),
+            onSuccess: () => reset('producto_id', 'cajones', 'pallets'),
         });
     };
 
@@ -226,94 +218,49 @@ export default function ProduccionCreate({
                 </Tarjeta>
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                    {porUnidad ? (
-                        <>
-                            <Tarjeta className="space-y-5 p-4 sm:p-6">
-                                <TarjetaTitulo
-                                    sinRelleno
-                                    titulo="2. ¿Cuántas unidades armaste?"
-                                    bajada={`Las sueltas que no completan un ${sistema.unidades.bulto[0]}. Se suman a lo demás.`}
-                                />
-                                <Contador
-                                    valor={data.unidades}
-                                    onChange={(v) => setData('unidades', v)}
-                                    unidad="unidades"
-                                    rapidos={[
-                                        25,
-                                        50,
-                                        100,
-                                        elegido?.maples_por_cajon ?? 125,
-                                    ]}
-                                />
-                            </Tarjeta>
-                            <Tarjeta className="space-y-5 p-4 sm:p-6">
-                                <TarjetaTitulo
-                                    sinRelleno
-                                    titulo={`2. ¿Cuántos ${bulto} armaste?`}
-                                    bajada="Los que no completan un pallet. Se suman a lo demás."
-                                />
-                                <Contador
-                                    valor={data.cajones}
-                                    onChange={(v) => setData('cajones', v)}
-                                    unidad={bulto}
-                                    rapidos={[1, 2, 5, 10]}
-                                />
-                            </Tarjeta>
-                            <Tarjeta className="space-y-5 p-4 sm:p-6">
-                                <TarjetaTitulo
-                                    sinRelleno
-                                    titulo="2. ¿Cuántos pallets armaste?"
-                                    // El tamaño sale del producto (Configuración → Productos): hoy 28 paquetes de 125.
-                                    bajada={
-                                        elegido?.cajones_por_pallet &&
+                    <Tarjeta className="space-y-5 p-4 sm:p-6">
+                        <TarjetaTitulo
+                            sinRelleno
+                            titulo={`2. ¿Cuántos ${bulto} armaste?`}
+                            bajada="Los que no completan un pallet. Se suman a los pallets."
+                        />
+                        <Contador
+                            valor={data.cajones}
+                            onChange={(v) => setData('cajones', v)}
+                            unidad={bulto}
+                            rapidos={
+                                porUnidad
+                                    ? [1, 2, 5, 10]
+                                    : [
+                                          1,
+                                          6,
+                                          12,
+                                          elegido?.cajones_por_pallet ?? 24,
+                                      ]
+                            }
+                        />
+                    </Tarjeta>
+                    <Tarjeta className="space-y-5 p-4 sm:p-6">
+                        <TarjetaTitulo
+                            sinRelleno
+                            titulo="2. ¿Cuántos pallets armaste?"
+                            // El tamaño sale del producto (Configuración → Productos): hoy 28 paquetes de 125.
+                            bajada={
+                                !porUnidad
+                                    ? `Pallets completos. Se suman a los ${bulto}.`
+                                    : elegido?.cajones_por_pallet &&
                                         elegido.maples_por_cajon
-                                            ? `Cada pallet suma ${fmt(elegido.cajones_por_pallet * elegido.maples_por_cajon)} unidades (${elegido.cajones_por_pallet} ${bulto} de ${elegido.maples_por_cajon}).`
-                                            : 'Elegí el producto: el pallet sale de sus medidas.'
-                                    }
-                                />
-                                <Contador
-                                    valor={data.pallets}
-                                    onChange={(v) => setData('pallets', v)}
-                                    unidad="pallets"
-                                    rapidos={[1, 2, 5, 10]}
-                                />
-                            </Tarjeta>
-                        </>
-                    ) : (
-                        <>
-                            <Tarjeta className="space-y-5 p-4 sm:p-6">
-                                <TarjetaTitulo
-                                    sinRelleno
-                                    titulo="2. ¿Cuántos cajones armaste?"
-                                    bajada="Los que no completan un pallet. Se suman a los pallets."
-                                />
-                                <Contador
-                                    valor={data.cajones}
-                                    onChange={(v) => setData('cajones', v)}
-                                    unidad="cajones"
-                                    rapidos={[
-                                        1,
-                                        6,
-                                        12,
-                                        elegido?.cajones_por_pallet ?? 24,
-                                    ]}
-                                />
-                            </Tarjeta>
-                            <Tarjeta className="space-y-5 p-4 sm:p-6">
-                                <TarjetaTitulo
-                                    sinRelleno
-                                    titulo="2. ¿Cuántos pallets armaste?"
-                                    bajada="Pallets completos. Se suman a los cajones."
-                                />
-                                <Contador
-                                    valor={data.pallets}
-                                    onChange={(v) => setData('pallets', v)}
-                                    unidad="pallets"
-                                    rapidos={[1, 2, 5, 10]}
-                                />
-                            </Tarjeta>
-                        </>
-                    )}
+                                      ? `Cada pallet suma ${fmt(elegido.cajones_por_pallet * elegido.maples_por_cajon)} unidades (${elegido.cajones_por_pallet} ${bulto} de ${elegido.maples_por_cajon}).`
+                                      : 'Elegí el producto: el pallet sale de sus medidas.'
+                            }
+                        />
+                        <Contador
+                            valor={data.pallets}
+                            onChange={(v) => setData('pallets', v)}
+                            unidad="pallets"
+                            rapidos={[1, 2, 5, 10]}
+                        />
+                    </Tarjeta>
                 </div>
                 {total > 0 && (
                     <p
@@ -337,12 +284,7 @@ export default function ProduccionCreate({
                             <button
                                 type="button"
                                 onClick={() =>
-                                    reset(
-                                        'producto_id',
-                                        'cajones',
-                                        'pallets',
-                                        'unidades',
-                                    )
+                                    reset('producto_id', 'cajones', 'pallets')
                                 }
                                 className="h-12 w-full cursor-pointer rounded-lg border border-borde bg-white text-[13px] leading-[17px] font-medium text-grafito hover:bg-cabecera sm:w-40"
                             >

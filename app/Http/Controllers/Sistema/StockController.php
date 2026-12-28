@@ -64,18 +64,21 @@ class StockController extends Controller
             'lotes' => ['sometimes', 'array', 'min:1'],
             'lotes.*.fecha' => ['nullable', 'date', 'distinct'],
             'lotes.*.cajones' => ['required', 'integer', 'min:0', 'max:1000000'],
-        ]);
+            'motivo' => ['required', 'string', 'max:500'],
+        ], ['motivo.required' => 'Contá por qué ajustás el stock.']);
 
         DB::transaction(function () use ($data, $request) {
             // Se bloquea el producto: un despacho al mismo tiempo no puede cambiar el saldo entre la lectura y el ajuste.
             Producto::query()->lockForUpdate()->find($data['producto_id']);
-            $ajuste = fn (string $fecha, int $diferencia, ?string $lote = null) => StockMovimiento::create([
+            $ajuste = fn (string $fecha, int $antes, int $diferencia, ?string $lote = null) => StockMovimiento::create([
                 'producto_id' => $data['producto_id'],
                 'deposito_id' => $data['deposito_id'],
                 'fecha_produccion' => $fecha,
                 'lote' => $lote,
                 'cajones' => $diferencia,
+                'saldo_anterior' => $antes,
                 'tipo' => 'ajuste',
+                'motivo' => $data['motivo'],
                 'user_id' => $request->user()->id,
             ]);
             $hoy = Carbon::today()->toDateString();
@@ -83,7 +86,7 @@ class StockController extends Controller
             if (! isset($data['lotes'])) {
                 $actual = (int) StockMovimiento::query()->where('producto_id', $data['producto_id'])->where('deposito_id', $data['deposito_id'])->sum('cajones');
                 if ($diferencia = $data['cajones'] - $actual) {
-                    $ajuste($hoy, $diferencia);
+                    $ajuste($hoy, $actual, $diferencia);
                 }
 
                 return;
@@ -100,9 +103,11 @@ class StockController extends Controller
                     throw ValidationException::withMessages(["lotes.$i.cajones" => 'El lote del '.Carbon::parse($fecha)->format('d/m').' ya no está en stock: volvé a abrir la edición.']);
                 }
 
-                if ($diferencia = $lote['cajones'] - (int) ($actuales[$fecha] ?? 0)) {
+                $actual = (int) ($actuales[$fecha] ?? 0);
+
+                if ($diferencia = $lote['cajones'] - $actual) {
                     // Lo que sobra entra a ese lote; lo que falta sale de ese lote y no del más viejo.
-                    $ajuste($fecha, $diferencia, $diferencia < 0 ? $fecha : null);
+                    $ajuste($fecha, $actual, $diferencia, $diferencia < 0 ? $fecha : null);
                 }
             }
         });
@@ -151,7 +156,8 @@ class StockController extends Controller
             'insumo_id' => ['required', $this->existe('insumos')],
             'deposito_id' => ['required', $this->existe('depositos')],
             'cantidad' => ['required', 'numeric', 'min:0', 'max:1000000'],
-        ]);
+            'motivo' => ['required', 'string', 'max:500'],
+        ], ['motivo.required' => 'Contá por qué ajustás el stock.']);
 
         DB::transaction(function () use ($data, $request) {
             Insumo::query()->lockForUpdate()->find($data['insumo_id']);
@@ -160,7 +166,8 @@ class StockController extends Controller
             if (round($diferencia = $data['cantidad'] - $actual, 2) != 0) {
                 InsumoMovimiento::create([
                     'insumo_id' => $data['insumo_id'], 'deposito_id' => $data['deposito_id'],
-                    'cantidad' => $diferencia, 'tipo' => 'ajuste', 'user_id' => $request->user()->id,
+                    'cantidad' => $diferencia, 'saldo_anterior' => $actual, 'tipo' => 'ajuste',
+                    'motivo' => $data['motivo'], 'user_id' => $request->user()->id,
                 ]);
             }
         });

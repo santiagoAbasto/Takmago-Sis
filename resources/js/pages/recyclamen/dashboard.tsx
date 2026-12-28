@@ -1,10 +1,10 @@
 import { Head } from '@inertiajs/react';
 import {
-    Aviso,
     Barras,
-    Leyenda,
     TarjetaCifra,
+    TarjetaReponer,
 } from '@/components/takmago/dashboard';
+import type { Reponer } from '@/components/takmago/dashboard';
 import {
     Encabezado,
     FechaFiltro,
@@ -20,7 +20,7 @@ import {
     opcionesDeposito,
     useFiltros,
 } from '@/components/takmago/ui';
-import { cantidadInsumo, nombre, sumar, useSistema } from '@/lib/sistema';
+import { nombre, sumar, useSistema } from '@/lib/sistema';
 import type { Sistema } from '@/lib/sistema';
 import type { Cantidad, Deposito, Producto } from '@/lib/takmago';
 import {
@@ -41,15 +41,6 @@ type Filtros = {
     periodo: 'semana' | 'mes';
     tipo_ventas: string | null;
 };
-type InsumoBajo = {
-    id: number;
-    codigo: string;
-    nombre: string;
-    categoria: string;
-    unidad: string;
-    cantidad: number | null;
-    estado: 'sin_stock' | 'bajo';
-};
 type ClienteFila = {
     id: number;
     nombre: string;
@@ -66,7 +57,7 @@ type Props = {
     productos: Producto[];
     depositos: Deposito[];
     produccion: Record<string, Cantidad[]>;
-    insumosBajos: InsumoBajo[];
+    reponer: Reponer;
     tiposCliente: string[];
     clientes: ClienteFila[];
     vendidos: {
@@ -215,55 +206,7 @@ export default function Dashboard(props: Props) {
                 />
             </div>
 
-            <Tarjeta className="mt-6 p-6">
-                <TarjetaTitulo
-                    sinRelleno
-                    accionesArriba
-                    titulo="Insumos sin stock"
-                    bajada="Insumos que se quedaron sin stock o con poco stock. Conviene reponerlos antes del próximo turno."
-                    acciones={
-                        <span className="flex gap-4 text-tinta-2">
-                            <Leyenda color="bg-amber-700" texto="Stock bajo" />
-                            <Leyenda color="bg-red-700" texto="Sin stock" />
-                        </span>
-                    }
-                />
-                {props.insumosBajos.length ? (
-                    <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {props.insumosBajos.map((i) => {
-                            const sinStock = i.estado === 'sin_stock';
-
-                            return (
-                                <Aviso
-                                    key={i.id}
-                                    rojo={sinStock}
-                                    sigla={i.codigo}
-                                    nombre={i.nombre}
-                                    detalle={`${i.categoria} · ${
-                                        sinStock
-                                            ? i.cantidad === null
-                                                ? 'sin datos en la planilla'
-                                                : 'se terminó'
-                                            : 'queda poco'
-                                    }`}
-                                    cantidad={
-                                        sinStock || i.cantidad === null
-                                            ? 'Sin stock'
-                                            : cantidadInsumo(
-                                                  i.cantidad,
-                                                  i.unidad,
-                                              )
-                                    }
-                                />
-                            );
-                        })}
-                    </div>
-                ) : (
-                    <p className="mt-4 text-[14px] text-tinta-2">
-                        Todos los insumos tienen stock.
-                    </p>
-                )}
-            </Tarjeta>
+            <TarjetaReponer reponer={props.reponer} productos={productos} />
 
             <Tarjeta className="mt-6">
                 <TarjetaTitulo

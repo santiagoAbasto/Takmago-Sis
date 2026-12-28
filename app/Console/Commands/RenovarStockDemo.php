@@ -48,7 +48,7 @@ class RenovarStockDemo extends Command
         $hoy = Carbon::today();
         $ajuste = fn (int $productoId, int $depositoId, int $cajones, Carbon $fecha) => StockMovimiento::create([
             'producto_id' => $productoId, 'deposito_id' => $depositoId, 'fecha_produccion' => $fecha,
-            'cajones' => $cajones, 'tipo' => 'ajuste', 'user_id' => $usuario,
+            'cajones' => $cajones, 'tipo' => 'ajuste', 'motivo' => 'Renovación del stock de prueba', 'user_id' => $usuario,
         ]);
 
         // 1. Lo que hay queda en cero. Un faltante se compensa con una entrada vieja, que se consume primero.

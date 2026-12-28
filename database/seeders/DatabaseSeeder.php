@@ -231,7 +231,7 @@ class DatabaseSeeder extends Seeder
 
         $clientes = $this->clientes();
 
-        // Producción de los últimos 9 días, en los tres turnos: paquetes enteros y algún resto suelto.
+        // Producción de los últimos 9 días, en los tres turnos, en paquetes enteros.
         foreach (range(9, 0) as $diasAtras) {
             $dia = $hoy->copy()->subDays($diasAtras);
             foreach (['manana' => [6, 13], 'tarde' => [14, 21], 'noche' => [22, 23]] as $turno => [$desde, $hasta]) {
@@ -239,7 +239,7 @@ class DatabaseSeeder extends Seeder
                     $producto = $alAzar();
                     StockMovimiento::create([
                         'producto_id' => $producto->id, 'deposito_id' => $deposito->id, 'fecha_produccion' => $dia,
-                        'cajones' => $producto->cantidad(0, mt_rand(6, 16), mt_rand(0, 3) ? 0 : mt_rand(10, 120)),
+                        'cajones' => $producto->cantidad(0, mt_rand(6, 16)),
                         'tipo' => 'produccion', 'turno' => $turno, 'user_id' => $operarios->random()->id,
                         'created_at' => $dia->copy()->setTime(mt_rand($desde, $hasta), mt_rand(0, 59)),
                     ]);
@@ -304,9 +304,9 @@ class DatabaseSeeder extends Seeder
             ['PAL', 'Pallets', 'Pallets de madera', 'Pallets y bolsas', 'pallets', 50, 10, $consumo($todos, 1)],
             // Bolsas: se cuentan por unidad (cada bulto trae 300 o 500). Stock que contó Franco el 18/12. Se usan las grandes,
             // 28 por pallet (una por paquete); las chicas quedaron de reserva y siguen en pallets.
-            ['B17G', 'Bolsas R17 grandes', 'Bolsas para paquetes R17 · grandes', 'Pallets y bolsas', 'unidades', 42000, 1, $consumo($porMedida('R17'), 28)],
+            ['B17G', 'Bolsas R17 grandes', 'Bolsas para paquetes R17 · grandes', 'Pallets y bolsas', 'unidades', 42000, 12000, $consumo($porMedida('R17'), 28)],
             ['B17C', 'Bolsas R17 chicas', 'Bolsas para paquetes R17 · chicas', 'Pallets y bolsas', 'pallets', 0.25, 1, $porMedida('R17')],
-            ['B13G', 'Bolsas R13 grandes', 'Bolsas para paquetes R13 · grandes', 'Pallets y bolsas', 'unidades', 54600, 1, $consumo($porMedida('R13'), 28)],
+            ['B13G', 'Bolsas R13 grandes', 'Bolsas para paquetes R13 · grandes', 'Pallets y bolsas', 'unidades', 54600, 9000, $consumo($porMedida('R13'), 28)],
             ['B13C', 'Bolsas R13 chicas', 'Bolsas para paquetes R13 · chicas', 'Pallets y bolsas', 'pallets', 0.25, 1, $porMedida('R13')],
             ['CIN', 'Cinta', 'Cinta de embalar', 'Embalaje', 'cajas', 1, 2, []],
             ['CAR', 'Cartón', 'Cartón para reciclar', 'Materia prima', 'kilos', 20000, null, $consumo($todos, 350)],

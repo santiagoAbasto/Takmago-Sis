@@ -226,6 +226,12 @@ function menu(): { principal: ItemMenu[]; configuracion: ItemMenu[] } {
                 activo: rutas.stock.index.url(),
             },
             {
+                label: 'Ajustes de stock',
+                icono: 'editar',
+                href: rutas.ajustes.index.url(),
+                seccion: 'ajustes',
+            },
+            {
                 label: 'Reporte',
                 icono: 'reporte',
                 href: rutas.reporte.index.url(),
@@ -273,7 +279,30 @@ function menu(): { principal: ItemMenu[]; configuracion: ItemMenu[] } {
     };
 }
 
+/** Cuántos productos e insumos hay que reponer: se ve en el menú y en su botón, desde cualquier pantalla. */
+function AvisoStock({
+    total,
+    className,
+}: {
+    total: number;
+    className?: string;
+}) {
+    return total > 0 ? (
+        <span
+            title={`${total} para reponer`}
+            className={cn(
+                'ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-700 px-1.5 text-[11px] leading-none font-bold text-white',
+                className,
+            )}
+        >
+            {total}
+            <span className="sr-only"> para reponer</span>
+        </span>
+    ) : null;
+}
+
 function ItemLateral({ item, sub }: { item: ItemMenu; sub?: boolean }) {
+    const { avisosStock } = usePage().props;
     const { isCurrentOrParentUrl } = useCurrentUrl();
     const activo = isCurrentOrParentUrl(item.activo ?? item.href);
 
@@ -294,6 +323,7 @@ function ItemLateral({ item, sub }: { item: ItemMenu; sub?: boolean }) {
                 className={activo ? 'text-verde' : 'text-tinta-2'}
             />
             {item.label}
+            {item.seccion === 'stock' && <AvisoStock total={avisosStock} />}
         </Link>
     );
 }
@@ -421,6 +451,7 @@ function LogoSistema({ sistema }: { sistema: Sistema }) {
 export function SistemaLayout({ children }: { children: ReactNode }) {
     const [abierto, setAbierto] = useState(false);
     const sistema = useSistema();
+    const { avisosStock } = usePage().props;
 
     // El layout persiste entre páginas: el menú se cierra al navegar.
     useEffect(() => router.on('start', () => setAbierto(false)), []);
@@ -432,9 +463,13 @@ export function SistemaLayout({ children }: { children: ReactNode }) {
                     <Dialog.Root open={abierto} onOpenChange={setAbierto}>
                         <Dialog.Trigger
                             aria-label="Abrir menú"
-                            className="inline-flex size-10 cursor-pointer items-center justify-center rounded-lg text-tinta hover:bg-gris-menu"
+                            className="relative inline-flex size-10 cursor-pointer items-center justify-center rounded-lg text-tinta hover:bg-gris-menu"
                         >
                             <Icono nombre="menu" size={20} />
+                            <AvisoStock
+                                total={avisosStock}
+                                className="absolute -top-1 -right-1"
+                            />
                         </Dialog.Trigger>
                         <Dialog.Portal>
                             <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />

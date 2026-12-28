@@ -58,8 +58,14 @@ Route::middleware('auth')->group(function () {
 
             Route::middleware('permiso:stock')->group(function () {
                 Route::get('stock', [Sistema\StockController::class, 'index'])->name('stock.index');
-                Route::put('stock/ajuste', [Sistema\StockController::class, 'ajustar'])->name('stock.ajustar');
                 Route::get('stock/insumos', [Sistema\StockController::class, 'insumos'])->name('stock.insumos');
+            });
+
+            // Corregir el stock a mano pide un permiso aparte del de verlo.
+            Route::middleware('permiso:ajustes')->group(function () {
+                Route::get('ajustes', [Sistema\AjusteController::class, 'index'])->name('ajustes.index');
+                Route::get('ajustes/exportar', [Sistema\AjusteController::class, 'export'])->name('ajustes.export');
+                Route::put('stock/ajuste', [Sistema\StockController::class, 'ajustar'])->name('stock.ajustar');
                 Route::put('stock/insumos/ajuste', [Sistema\StockController::class, 'ajustarInsumo'])->name('stock.insumos.ajustar');
             });
 

@@ -131,7 +131,7 @@ abstract class Controller
     protected function productos(): Collection
     {
         return Producto::query()->where('activo', true)->orderBy('orden')->orderBy('codigo')
-            ->get(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'medida', 'cajones_por_pallet', 'maples_por_cajon']);
+            ->get(['id', 'codigo', 'nombre', 'descripcion', 'categoria', 'medida', 'cajones_por_pallet', 'maples_por_cajon', 'stock_minimo']);
     }
 
     /** Recyclamen produce y despacha desde un solo lugar: ese depósito se usa sin preguntar. */

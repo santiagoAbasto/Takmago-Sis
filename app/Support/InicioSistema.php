@@ -24,6 +24,7 @@ final class InicioSistema
         'produccion' => 'sistema.produccion.create',
         'ingreso_insumos' => 'sistema.ingreso-insumos.create',
         'stock' => 'sistema.stock.index',
+        'ajustes' => 'sistema.ajustes.index',
         'reporte' => 'sistema.reporte.index',
         'usuarios' => 'sistema.config.usuarios.index',
         'roles' => 'sistema.config.roles.index',

@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Enums\Sistema;
 use App\Models\Role;
+use App\Support\Reposicion;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -57,6 +58,8 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
             ],
             'sistema' => fn () => Sistema::actual()?->paraVista(),
+            // Alarma de stock mínimo: cuántos artículos hay que reponer, a la vista desde cualquier pantalla.
+            'avisosStock' => fn () => Sistema::actual() && $request->user()?->puede('stock') ? Reposicion::total() : 0,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

@@ -117,9 +117,6 @@ function Formulario({
     productos: Producto[];
     onCerrar: () => void;
 }) {
-    // Recyclamen avisa cuando un insumo queda bajo; los dos sistemas lo asocian a los productos en los que se usa.
-    const sistema = useSistema();
-    const completo = sistema.medidas.length > 0;
     const { data, setData, post, put, processing, errors } = useForm(
         insumo
             ? datos(insumo)
@@ -226,32 +223,27 @@ function Formulario({
                     </Lista>
                 </Campo>
             </div>
-            {completo && (
-                <>
-                    <Campo label="Stock mínimo" error={errors.stock_minimo}>
-                        <input
-                            type="number"
-                            min={0}
-                            step="0.25"
-                            value={data.stock_minimo ?? ''}
-                            onChange={(e) =>
-                                setData(
-                                    'stock_minimo',
-                                    e.target.value === ''
-                                        ? null
-                                        : Number(e.target.value),
-                                )
-                            }
-                            placeholder="Sin aviso"
-                            className={INPUT}
-                        />
-                        <span className="mt-1.5 block text-[12px] leading-4 text-tinta-2">
-                            Debajo de esta cantidad el dashboard avisa que queda
-                            poco.
-                        </span>
-                    </Campo>
-                </>
-            )}
+            <Campo label="Stock mínimo" error={errors.stock_minimo}>
+                <input
+                    type="number"
+                    min={0}
+                    step="0.25"
+                    value={data.stock_minimo ?? ''}
+                    onChange={(e) =>
+                        setData(
+                            'stock_minimo',
+                            e.target.value === ''
+                                ? null
+                                : Number(e.target.value),
+                        )
+                    }
+                    placeholder="Sin aviso"
+                    className={INPUT}
+                />
+                <span className="mt-1.5 block text-[12px] leading-4 text-tinta-2">
+                    Debajo de esta cantidad avisa que hay que reponerlo.
+                </span>
+            </Campo>
             <Campo label="Producto terminado asociado" error={errors.productos}>
                 <span className="flex flex-wrap gap-2">
                     {productos.map((p) => {

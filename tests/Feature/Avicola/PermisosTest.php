@@ -72,10 +72,11 @@ class PermisosTest extends TestCase
 
     public function test_solo_ver_no_permite_escribir(): void
     {
-        $vendedor = $this->usuario(['stock' => 'ver']);
+        // Ni con todo el stock: ajustarlo a mano pide el permiso de Ajustes.
+        $vendedor = $this->usuario(['stock' => 'editar', 'ajustes' => 'ver']);
 
         $this->actingAs($vendedor)->put(route('sistema.stock.ajustar'), [
-            'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'cajones' => 1,
+            'producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'cajones' => 1, 'motivo' => 'Recuento',
         ])->assertForbidden();
     }
 

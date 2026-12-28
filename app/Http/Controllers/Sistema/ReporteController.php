@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
 use App\Models\StockMovimiento;
+use App\Support\Ajustes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
@@ -42,7 +43,23 @@ class ReporteController extends Controller
                 'manana' => array_sum(array_column($filas, 'manana')),
                 'pedidosManana' => $pedidos($manana, $manana),
             ],
+            'ajustes' => $request->user()->puede('ajustes') ? $this->ajustes($f) : null,
         ]);
+    }
+
+    /**
+     * Ajustes manuales del período. El reporte abre en mañana, que todavía no tiene: ahí van los últimos 30 días.
+     *
+     * @param  array{desde: string, hasta: string, producto: int|null, vista: string}  $f
+     * @return array{desde: string, hasta: string, filas: list<array<string, mixed>>}
+     */
+    private function ajustes(array $f): array
+    {
+        $hasta = Carbon::parse($f['hasta'])->min(Carbon::today());
+        $desde = Carbon::parse($f['desde']);
+        $desde = $desde->gt($hasta) ? $hasta->copy()->subDays(29) : $desde;
+
+        return ['desde' => $desde->toDateString(), 'hasta' => $hasta->toDateString(), 'filas' => Ajustes::entre($desde, $hasta, $f['producto'])];
     }
 
     public function export(Request $request): StreamedResponse

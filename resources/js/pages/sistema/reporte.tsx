@@ -1,5 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { TablaAjustes } from '@/components/takmago/ajuste';
+import type { Ajuste } from '@/components/takmago/ajuste';
 import { TarjetaCifra } from '@/components/takmago/dashboard';
 import { Icono } from '@/components/takmago/icono';
 import {
@@ -29,6 +31,7 @@ import {
     sumarDias,
 } from '@/lib/takmago';
 import { cn } from '@/lib/utils';
+import ajustesStock from '@/routes/sistema/ajustes';
 import reporte from '@/routes/sistema/reporte';
 
 type Fila = {
@@ -60,6 +63,8 @@ type Props = {
     productos: Producto[];
     manana: string;
     resumen: Resumen;
+    /** null: el rol no ve los ajustes. */
+    ajustes: { desde: string; hasta: string; filas: Ajuste[] } | null;
 };
 
 const ALTO = 200;
@@ -111,10 +116,43 @@ function CampoFecha({
 export default function Reporte(props: Props) {
     const sistema = useSistema();
 
-    return sistema.unidades.cuenta === 'unidad' ? (
-        <ReporteUnidades {...props} />
-    ) : (
-        <ReportePallets {...props} />
+    return (
+        <>
+            {sistema.unidades.cuenta === 'unidad' ? (
+                <ReporteUnidades {...props} />
+            ) : (
+                <ReportePallets {...props} />
+            )}
+            {props.ajustes && <TarjetaAjustes {...props.ajustes} />}
+        </>
+    );
+}
+
+/** Los últimos ajustes manuales del período, con quién los hizo y por qué; el resto está en Ajustes de stock. */
+function TarjetaAjustes({
+    desde,
+    hasta,
+    filas,
+}: NonNullable<Props['ajustes']>) {
+    return (
+        <Tarjeta className="mt-6">
+            <TarjetaTitulo
+                titulo="Ajustes manuales de stock"
+                bajada={`${plural(filas.length, 'ajuste', 'ajustes')} del ${fecha(desde)} al ${fecha(hasta)}${filas.length > 10 ? ' · se muestran los últimos 10' : ''}`}
+                acciones={
+                    <Boton
+                        variante="secundario"
+                        href={ajustesStock.index.url(
+                            {},
+                            { query: { desde, hasta } },
+                        )}
+                    >
+                        Ver todos
+                    </Boton>
+                }
+            />
+            <TablaAjustes ajustes={filas.slice(0, 10)} />
+        </Tarjeta>
     );
 }
 

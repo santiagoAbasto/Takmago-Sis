@@ -43,6 +43,7 @@ function datos(p: Fila) {
         medida: p.medida ?? '',
         cajones_por_pallet: p.cajones_por_pallet,
         maples_por_cajon: p.maples_por_cajon,
+        stock_minimo: p.stock_minimo ?? null,
         orden: p.orden,
         activo: p.activo,
     };
@@ -101,6 +102,7 @@ function Formulario({
                   medida: sistema.medidas[0] ?? '',
                   cajones_por_pallet: (porMedida ? 28 : 30) as number | null,
                   maples_por_cajon: (porMedida ? 125 : 12) as number | null,
+                  stock_minimo: null as number | null,
                   orden: null as number | null,
                   activo: true,
               },
@@ -218,6 +220,32 @@ function Formulario({
                     />
                 </Campo>
             </div>
+            <Campo
+                label={`Stock mínimo (${sistema.unidades.bulto[1]})`}
+                error={errors.stock_minimo}
+            >
+                <input
+                    type="number"
+                    min={0}
+                    value={data.stock_minimo ?? ''}
+                    onChange={(e) =>
+                        setData(
+                            'stock_minimo',
+                            e.target.value === ''
+                                ? null
+                                : Number(e.target.value),
+                        )
+                    }
+                    placeholder="Sin aviso"
+                    className={INPUT}
+                />
+                <span className="mt-1.5 block text-[12px] leading-4 text-tinta-2">
+                    Debajo de esta cantidad avisa que hay que reponerlo
+                    {data.stock_minimo && data.cajones_por_pallet
+                        ? `: son ${fmt(data.stock_minimo / data.cajones_por_pallet)} pallets.`
+                        : '.'}
+                </span>
+            </Campo>
         </Ventana>
     );
 }

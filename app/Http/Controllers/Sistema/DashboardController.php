@@ -4,11 +4,10 @@ namespace App\Http\Controllers\Sistema;
 
 use App\Http\Controllers\Controller;
 use App\Models\Cliente;
-use App\Models\Insumo;
-use App\Models\InsumoMovimiento;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
 use App\Models\StockMovimiento;
+use App\Support\Reposicion;
 use App\Support\Stock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -108,7 +107,7 @@ class DashboardController extends Controller
                 'semana' => $produccion($hoy->copy()->startOfWeek()),
             ],
             'porVencer' => $porVencer,
-            'insumosBajos' => $sistema->vencimientos() ? [] : $this->insumosBajos($depositoId),
+            'reponer' => ['insumos' => Reposicion::insumos(), 'productos' => Reposicion::productos()],
             'tiposCliente' => Cliente::query()->whereNotNull('tipo')->distinct()->orderBy('tipo')->pluck('tipo'),
             'clientes' => $clientes,
             'vendidos' => [
@@ -122,33 +121,5 @@ class DashboardController extends Controller
                 'items' => $vendidos,
             ],
         ]);
-    }
-
-    /**
-     * Insumos que hay que reponer: sin stock (o nunca cargados) y los que quedan por debajo de su mínimo.
-     *
-     * @return list<array{id: int, codigo: string, nombre: string, categoria: string, unidad: string, cantidad: float|null, estado: string}>
-     */
-    private function insumosBajos(?int $depositoId): array
-    {
-        $saldos = InsumoMovimiento::query()
-            ->when($depositoId, fn ($q) => $q->where('deposito_id', $depositoId))
-            ->selectRaw('insumo_id, SUM(cantidad) as cantidad')->groupBy('insumo_id')
-            ->pluck('cantidad', 'insumo_id');
-
-        $bajos = Insumo::query()->where('activo', true)->orderBy('id')->get()
-            ->map(function (Insumo $i) use ($saldos) {
-                $cantidad = isset($saldos[$i->id]) ? round((float) $saldos[$i->id], 2) : null;
-                $estado = match (true) {
-                    $cantidad === null || $cantidad <= 0 => 'sin_stock',
-                    $i->stock_minimo !== null && $cantidad < $i->stock_minimo => 'bajo',
-                    default => null,
-                };
-
-                return $estado ? [...$i->only(['id', 'codigo', 'nombre', 'categoria', 'unidad']), 'cantidad' => $cantidad, 'estado' => $estado] : null;
-            })
-            ->filter()->sortBy(fn ($i) => $i['estado'] === 'sin_stock' ? 0 : 1)->values()->all();
-
-        return array_values($bajos);
     }
 }

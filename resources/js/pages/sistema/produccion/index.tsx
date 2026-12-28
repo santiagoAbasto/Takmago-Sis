@@ -25,7 +25,14 @@ import {
     opcionesDeposito,
     useFiltros,
 } from '@/components/takmago/ui';
-import { partir, sumar, unir, useSistema } from '@/lib/sistema';
+import {
+    cantidad,
+    juntar,
+    partir,
+    sumar,
+    unir,
+    useSistema,
+} from '@/lib/sistema';
 import type { Deposito, Paginado, Producto, Turno } from '@/lib/takmago';
 import {
     COLOR_TURNO,
@@ -38,6 +45,7 @@ import {
     palletsYCajones,
     resumen,
 } from '@/lib/takmago';
+import { cn } from '@/lib/utils';
 import produccion from '@/routes/sistema/produccion';
 
 type Registro = {
@@ -85,12 +93,47 @@ function Editar({
     onCerrar: () => void;
 }) {
     const sistema = useSistema();
-    const { data, setData, put, processing, errors, transform } = useForm({
+    const porUnidad = sistema.unidades.cuenta === 'unidad';
+    // Recyclamen se corrige como se carga, en pallets y paquetes; Avícola, en el total de cajones.
+    const partes = partir(
+        sistema,
+        registro.cajones,
+        productos.find((p) => p.id === registro.producto_id),
+    );
+    const { data, setData, put, processing, errors } = useForm({
         producto_id: registro.producto_id,
         deposito_id: registro.deposito_id,
         turno: registro.turno,
-        cajones: registro.cajones,
+        pallets: porUnidad ? partes.pallets : 0,
+        cajones: porUnidad ? partes.bultos : registro.cajones,
+        // Solo las tienen los registros de cuando se cargaban unidades sueltas: se conservan o se bajan.
+        unidades: partes.unidades,
     });
+    const total = juntar(
+        sistema,
+        {
+            pallets: data.pallets,
+            bultos: data.cajones,
+            unidades: data.unidades,
+        },
+        productos.find((p) => p.id === data.producto_id),
+    );
+    const campo = (
+        clave: 'pallets' | 'cajones' | 'unidades',
+        label: string,
+    ) => (
+        <Campo label={label} error={errors[clave]}>
+            <input
+                type="number"
+                min={0}
+                value={data[clave]}
+                onChange={(e) =>
+                    setData(clave, Math.max(0, Number(e.target.value)))
+                }
+                className={INPUT}
+            />
+        </Campo>
+    );
 
     return (
         <Ventana
@@ -99,19 +142,12 @@ function Editar({
             titulo="Editar registro"
             bajada={`Cargado por ${registro.user?.name ?? '—'} el ${fecha(registro.created_at)} a las ${hora(registro.created_at)} hs.`}
             guardando={processing}
-            onGuardar={() => {
-                // El total se edita en la unidad de conteo. En Recyclamen son unidades: si fuera como "cajones",
-                // el servidor lo tomaría como paquetes y lo multiplicaría por 125.
-                transform((d) =>
-                    sistema.unidades.cuenta === 'unidad'
-                        ? { ...d, unidades: d.cajones, cajones: 0 }
-                        : d,
-                );
+            onGuardar={() =>
                 put(produccion.update.url({ movimiento: registro.id }), {
                     preserveScroll: true,
                     onSuccess: onCerrar,
-                });
-            }}
+                })
+            }
         >
             <Campo label="Producto" error={errors.producto_id}>
                 <Lista
@@ -163,18 +199,26 @@ function Editar({
                     </Lista>
                 </Campo>
             </div>
-            <Campo
-                label={`Total de ${sistema.unidades.cuenta === 'unidad' ? sistema.unidades.unidad[1] : 'cajones'}`}
-                error={errors.cajones}
-            >
-                <input
-                    type="number"
-                    min={1}
-                    value={data.cajones}
-                    onChange={(e) => setData('cajones', Number(e.target.value))}
-                    className={INPUT}
-                />
-            </Campo>
+            {porUnidad ? (
+                <div>
+                    <div
+                        className={cn(
+                            'grid gap-4',
+                            partes.unidades ? 'grid-cols-3' : 'grid-cols-2',
+                        )}
+                    >
+                        {campo('pallets', 'Pallets')}
+                        {campo('cajones', 'Paquetes')}
+                        {partes.unidades > 0 &&
+                            campo('unidades', 'Unidades sueltas')}
+                    </div>
+                    <p className="mt-2 text-[13px] leading-[17px] text-tinta-2">
+                        Total: {cantidad(sistema, 'unidad', total)}
+                    </p>
+                </div>
+            ) : (
+                campo('cajones', 'Total de cajones')
+            )}
         </Ventana>
     );
 }

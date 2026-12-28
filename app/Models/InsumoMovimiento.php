@@ -13,7 +13,9 @@ use Illuminate\Support\Carbon;
  * @property int $insumo_id
  * @property int $deposito_id
  * @property float $cantidad
+ * @property float|null $saldo_anterior cuánto había en el depósito antes de un ajuste
  * @property string $tipo
+ * @property string|null $motivo por qué se hizo un ajuste
  * @property int|null $stock_movimiento_id producción que generó este consumo automático
  * @property int|null $user_id
  * @property Carbon $created_at
@@ -21,14 +23,14 @@ use Illuminate\Support\Carbon;
  * @property-read Deposito $deposito
  * @property-read User|null $user
  */
-#[Fillable(['insumo_id', 'deposito_id', 'cantidad', 'tipo', 'stock_movimiento_id', 'user_id', 'created_at'])]
+#[Fillable(['insumo_id', 'deposito_id', 'cantidad', 'saldo_anterior', 'tipo', 'motivo', 'stock_movimiento_id', 'user_id', 'created_at'])]
 class InsumoMovimiento extends Model
 {
     use DelSistema;
 
     protected function casts(): array
     {
-        return ['cantidad' => 'float'];
+        return ['cantidad' => 'float', 'saldo_anterior' => 'float'];
     }
 
     /** @return BelongsTo<Insumo, $this> */

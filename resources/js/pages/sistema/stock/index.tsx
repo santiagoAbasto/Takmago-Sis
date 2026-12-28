@@ -1,6 +1,7 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { Fragment, useState } from 'react';
-import { toast } from 'sonner';
+import type { ComponentProps } from 'react';
+import { VentanaAjuste } from '@/components/takmago/ajuste';
 import { Icono } from '@/components/takmago/icono';
 import {
     Boton,
@@ -17,7 +18,7 @@ import {
     Th,
 } from '@/components/takmago/ui';
 import type { Partes } from '@/lib/sistema';
-import { juntar, partir, unir, useSistema } from '@/lib/sistema';
+import { juntar, partir, texto, unir, useSistema } from '@/lib/sistema';
 import type { Producto } from '@/lib/takmago';
 import {
     etiquetaProducto,
@@ -143,7 +144,7 @@ export default function StockIndex({
     const sistema = useSistema();
     // Recyclamen: pallets, paquetes y unidades sueltas; sin lotes por fecha (el maple no vence) ni depósitos.
     const porUnidad = sistema.unidades.cuenta === 'unidad';
-    const editable = auth.user.permisos.stock === 'editar';
+    const editable = auth.user.permisos.ajustes === 'editar';
     const [q, setQ] = useState('');
     const [orden, setOrden] = useState('codigo');
     const [abiertos, setAbiertos] = useState<number[]>([]);
@@ -157,6 +158,10 @@ export default function StockIndex({
         /** Avícola corrige lote por lote: así cada lote conserva su vencimiento para los pedidos. */
         lotes?: LoteEditado[];
     } | null>(null);
+    const [porque, setPorque] = useState<Omit<
+        ComponentProps<typeof VentanaAjuste>,
+        'url' | 'onCerrar' | 'onListo'
+    > | null>(null);
     const ultimoDe = new Map(ultimos.map((u) => [u.producto_id, u]));
 
     const filas = productos
@@ -183,6 +188,11 @@ export default function StockIndex({
                 p,
                 total,
                 faltan,
+                // El mínimo es del total: con un depósito elegido no se puede comparar.
+                reponer:
+                    !deposito &&
+                    !!p.stock_minimo &&
+                    total < juntar(sistema, { bultos: p.stock_minimo }, p),
                 d: enPallets(propios, p.cajones_por_pallet),
                 masViejo,
                 vence:
@@ -327,22 +337,24 @@ export default function StockIndex({
             return;
         }
 
+        const enTexto = (n: number) => texto(sistema, n, p, { pallets: true });
+        // Avícola: cada lote que cambió. Recyclamen: el total, en la unidad en que se cuenta.
         const cambiados = editando.lotes?.filter(
             (l) => deLote(l, p) !== l.inicial,
         );
+        const antes = enDeposito(p.id, editando.deposito);
 
-        if (cambiados && !cambiados.length) {
+        if (cambiados ? !cambiados.length : nuevoTotal(p) === antes) {
             setEditando(null);
 
             return;
         }
 
-        router.put(
-            stock.ajustar.url(),
-            {
+        setPorque({
+            nombre: p.nombre,
+            datos: {
                 producto_id: editando.id,
                 deposito_id: editando.deposito,
-                // Avícola: cada lote que cambió. Recyclamen: pallets + bultos + sueltas, en la unidad en que se cuenta.
                 ...(cambiados
                     ? {
                           lotes: cambiados.map((l) => ({
@@ -352,22 +364,45 @@ export default function StockIndex({
                       }
                     : { cajones: nuevoTotal(p) }),
             },
-            {
-                preserveScroll: true,
-                onSuccess: () => setEditando(null),
-                onError: (e) => toast.error(Object.values(e)[0]),
-            },
-        );
+            cambios: cambiados
+                ? cambiados.map((l) => ({
+                      lote: l.fecha
+                          ? `Lote del ${cortaFecha(l.fecha)}`
+                          : 'Lote nuevo de hoy',
+                      antes: enTexto(
+                          lotes.find(
+                              (x) =>
+                                  x.producto_id === p.id &&
+                                  x.deposito_id === editando.deposito &&
+                                  x.fecha === l.fecha,
+                          )?.cajones ?? 0,
+                      ),
+                      despues: enTexto(deLote(l, p)),
+                  }))
+                : [{ antes: enTexto(antes), despues: enTexto(nuevoTotal(p)) }],
+        });
     };
 
     const conFaltante = filas.filter((f) => f.faltan > 0).length;
+    const paraReponer = filas.filter((f) => f.reponer).length;
 
     return (
         <>
             <Head title="Stock" />
+            {porque && (
+                <VentanaAjuste
+                    {...porque}
+                    url={stock.ajustar.url()}
+                    onCerrar={() => setPorque(null)}
+                    onListo={() => {
+                        setPorque(null);
+                        setEditando(null);
+                    }}
+                />
+            )}
             <Encabezado
                 titulo="Stock"
-                bajada={`${plural(productos.length, 'producto', 'productos')} · ${textoTotal} disponibles${conFaltante ? ` · ${plural(conFaltante, 'producto', 'productos')} con pedidos sin stock` : ''}`}
+                bajada={`${plural(productos.length, 'producto', 'productos')} · ${textoTotal} disponibles${conFaltante ? ` · ${plural(conFaltante, 'producto', 'productos')} con pedidos sin stock` : ''}${paraReponer ? ` · ${paraReponer} para reponer` : ''}`}
                 accionesAbajo
                 acciones={
                     <span className="text-[13px] leading-[17px] text-tinta-2">
@@ -475,6 +510,7 @@ export default function StockIndex({
                                 p,
                                 total,
                                 faltan,
+                                reponer,
                                 d,
                                 masViejo,
                                 vence,
@@ -760,6 +796,14 @@ export default function StockIndex({
                                                         className="mt-1 block text-[11px] leading-[14px] font-semibold whitespace-nowrap text-red-700"
                                                     >
                                                         Faltan {fmt(faltan)}
+                                                    </span>
+                                                )}
+                                                {reponer && (
+                                                    <span
+                                                        title={`Está debajo del mínimo: ${fmt(p.stock_minimo ?? 0)} ${sistema.unidades.bulto[1]}`}
+                                                        className="mt-1 block text-[11px] leading-[14px] font-semibold whitespace-nowrap text-amber-700"
+                                                    >
+                                                        Reponer
                                                     </span>
                                                 )}
                                             </Td>

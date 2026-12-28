@@ -17,10 +17,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property string|null $medida medida del maple (Recyclamen): R17, R13
  * @property int|null $cajones_por_pallet bultos por pallet: cajones (Avícola) o paquetes (Recyclamen)
  * @property int|null $maples_por_cajon unidades por bulto: maples por cajón (Avícola) o maples por paquete (Recyclamen)
+ * @property int|null $stock_minimo en bultos: por debajo avisa que hay que reponer (null: no avisa)
  * @property int $orden
  * @property bool $activo
  */
-#[Fillable(['codigo', 'nombre', 'descripcion', 'categoria', 'medida', 'cajones_por_pallet', 'maples_por_cajon', 'orden', 'activo'])]
+#[Fillable(['codigo', 'nombre', 'descripcion', 'categoria', 'medida', 'cajones_por_pallet', 'maples_por_cajon', 'stock_minimo', 'orden', 'activo'])]
 class Producto extends Model
 {
     use DelSistema;
@@ -46,6 +47,6 @@ class Producto extends Model
 
     protected function casts(): array
     {
-        return ['activo' => 'boolean', 'cajones_por_pallet' => 'integer', 'maples_por_cajon' => 'integer'];
+        return ['activo' => 'boolean', 'cajones_por_pallet' => 'integer', 'maples_por_cajon' => 'integer', 'stock_minimo' => 'integer'];
     }
 }

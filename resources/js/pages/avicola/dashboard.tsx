@@ -4,7 +4,9 @@ import {
     Barras,
     Leyenda,
     TarjetaCifra,
+    TarjetaReponer,
 } from '@/components/takmago/dashboard';
+import type { Reponer } from '@/components/takmago/dashboard';
 import type { NombreIcono } from '@/components/takmago/icono';
 import {
     Encabezado,
@@ -66,6 +68,7 @@ type Props = {
     depositos: Deposito[];
     produccion: Record<'manana' | 'tarde' | 'hoy' | 'semana', Cantidad[]>;
     porVencer: PorVencer[];
+    reponer: Reponer;
     clientes: ClienteFila[];
     vendidos: {
         desde: string;
@@ -223,6 +226,8 @@ export default function Dashboard(props: Props) {
                     </p>
                 )}
             </Tarjeta>
+
+            <TarjetaReponer reponer={props.reponer} productos={productos} />
 
             <Tarjeta className="mt-6">
                 <TarjetaTitulo

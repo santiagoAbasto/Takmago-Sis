@@ -41,6 +41,7 @@ enum Sistema: string
             'produccion' => 'Producto terminado',
             'ingreso_insumos' => 'Ingreso insumos',
             'stock' => 'Stock',
+            'ajustes' => 'Ajustes de stock',
             'reporte' => 'Reporte',
         ];
         $config = ['productos' => 'Productos', 'clientes' => 'Clientes'];

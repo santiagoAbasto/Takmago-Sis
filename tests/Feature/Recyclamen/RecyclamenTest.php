@@ -17,6 +17,7 @@ use App\Support\Stock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 /**
@@ -81,18 +82,18 @@ class RecyclamenTest extends TestCase
     public function test_el_pedido_sale_del_unico_deposito_y_se_cuenta_en_unidades(): void
     {
         $admin = $this->admin();
-        // 2 paquetes + 30 sueltas = 280 maples, cargados en el turno noche.
+        // 2 paquetes = 250 maples, cargados en el turno noche.
         $this->actingAs($admin)->post(route('sistema.produccion.store'), [
-            'producto_id' => $this->producto->id, 'turno' => 'noche', 'cajones' => 2, 'unidades' => 30,
+            'producto_id' => $this->producto->id, 'turno' => 'noche', 'cajones' => 2,
         ])->assertSessionHasNoErrors();
 
         $mov = StockMovimiento::withoutGlobalScopes()->firstOrFail();
-        $this->assertSame([280, 'noche', $this->deposito->id], [$mov->cajones, $mov->turno, $mov->deposito_id]);
+        $this->assertSame([250, 'noche', $this->deposito->id], [$mov->cajones, $mov->turno, $mov->deposito_id]);
 
         $this->actingAs($admin)->post(route('sistema.pedidos.store'), [
             'cliente_id' => $this->cliente->id, 'vendedor_id' => $admin->id, 'estado' => 'en_camino',
             'fecha' => '2026-12-09 10:00', 'fecha_entrega' => '2026-12-10',
-            'items' => [['producto_id' => $this->producto->id, 'cajones' => 250]],
+            'items' => [['producto_id' => $this->producto->id, 'cajones' => 220]],
         ])->assertSessionHasNoErrors();
 
         $this->assertSame($this->deposito->id, Pedido::withoutGlobalScopes()->firstOrFail()->items()->withoutGlobalScopes()->value('deposito_id'));
@@ -104,31 +105,66 @@ class RecyclamenTest extends TestCase
         $admin = $this->admin();
         $total = fn () => (int) Sistema::Recyclamen->usar(fn () => StockMovimiento::sum('cajones'));
 
-        // 1 pallet = 28 paquetes de 125 = 3.500; más 1 paquete y 75 sueltas.
+        // 1 pallet = 28 paquetes de 125 = 3.500; más 3 paquetes.
         $this->actingAs($admin)->post(route('sistema.produccion.store'), [
-            'producto_id' => $this->producto->id, 'turno' => 'manana', 'pallets' => 2, 'cajones' => 1, 'unidades' => 75,
+            'producto_id' => $this->producto->id, 'turno' => 'manana', 'pallets' => 2, 'cajones' => 3,
         ])->assertSessionHasNoErrors();
-        $this->assertSame(2 * 3500 + 125 + 75, $total());
+        $this->assertSame(2 * 3500 + 375, $total());
 
         // Si en Configuración el pallet pasa a 32 paquetes, cada pallet suma 4.000.
         Sistema::Recyclamen->usar(fn () => $this->producto->update(['cajones_por_pallet' => 32]));
         $this->actingAs($admin)->post(route('sistema.produccion.store'), [
             'producto_id' => $this->producto->id, 'turno' => 'manana', 'pallets' => 1,
         ])->assertSessionHasNoErrors();
-        $this->assertSame(7200 + 4000, $total());
+        $this->assertSame(7375 + 4000, $total());
     }
 
-    public function test_editar_un_registro_de_produccion_guarda_el_total_en_unidades(): void
+    public function test_la_produccion_se_carga_en_pallets_y_paquetes_sin_unidades_sueltas(): void
     {
         $admin = $this->admin();
-        $this->actingAs($admin)->post(route('sistema.produccion.store'), ['producto_id' => $this->producto->id, 'turno' => 'manana', 'unidades' => 16450]);
-        $registro = Sistema::Recyclamen->usar(fn () => StockMovimiento::firstOrFail());
+        $datos = ['producto_id' => $this->producto->id, 'turno' => 'manana'];
+        $this->actingAs($admin)->post(route('sistema.produccion.store'), [...$datos, 'cajones' => 1, 'unidades' => 30])->assertSessionHasErrors('unidades');
+        $this->assertSame(0, StockMovimiento::withoutGlobalScopes()->count());
 
-        // Así lo manda la ventana de edición: el total en unidades, no en paquetes.
-        $this->actingAs($admin)->put(route('sistema.produccion.update', ['movimiento' => $registro->id]), [
-            'producto_id' => $this->producto->id, 'turno' => 'manana', 'cajones' => 0, 'unidades' => 16000,
-        ])->assertSessionHasNoErrors();
-        $this->assertSame(16000, Sistema::Recyclamen->usar(fn () => $registro->fresh()?->cajones));
+        // Un registro viejo de 1 paquete y 75 sueltas se corrige sin perderlas, pero no puede sumar más.
+        $registro = Sistema::Recyclamen->usar(fn () => StockMovimiento::create([...$datos, 'deposito_id' => $this->deposito->id, 'fecha_produccion' => '2026-12-10', 'cajones' => 200, 'tipo' => 'produccion']));
+        $url = route('sistema.produccion.update', ['movimiento' => $registro->id]);
+        $this->actingAs($admin)->put($url, [...$datos, 'cajones' => 1, 'unidades' => 76])->assertSessionHasErrors('unidades');
+        $this->actingAs($admin)->put($url, [...$datos, 'pallets' => 1, 'cajones' => 2, 'unidades' => 75])->assertSessionHasNoErrors();
+        $this->assertSame(3500 + 250 + 75, Sistema::Recyclamen->usar(fn () => $registro->fresh()?->cajones));
+    }
+
+    public function test_avisa_los_productos_e_insumos_debajo_del_minimo(): void
+    {
+        $admin = $this->admin();
+        // Mínimo de 10 paquetes (1.250 maples) y hay 1.200; el otro producto no tiene mínimo y no avisa.
+        // De los insumos avisan el que bajó del mínimo y el que se terminó, no el que nunca se cargó.
+        [$tinta, $terminado] = Sistema::Recyclamen->usar(function () {
+            $this->producto->update(['stock_minimo' => 10]);
+            Producto::create(['codigo' => 'R13NA', 'nombre' => 'R13 Natural', 'categoria' => 'natural', 'medida' => 'R13', 'cajones_por_pallet' => 28, 'maples_por_cajon' => 125]);
+            StockMovimiento::create(['producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'fecha_produccion' => '2026-12-10', 'cajones' => 1200, 'tipo' => 'produccion']);
+            $tinta = Insumo::create(['codigo' => 'TIN', 'nombre' => 'Tinta', 'categoria' => 'Tintas', 'unidad' => 'tachos', 'stock_minimo' => 2]);
+            InsumoMovimiento::create(['insumo_id' => $tinta->id, 'deposito_id' => $this->deposito->id, 'cantidad' => 1.5, 'tipo' => 'ingreso']);
+
+            Insumo::create(['codigo' => 'ACE', 'nombre' => 'Aceite', 'categoria' => 'Químicos', 'unidad' => 'litros']);
+            $terminado = Insumo::create(['codigo' => 'AKD', 'nombre' => 'AKD', 'categoria' => 'Químicos', 'unidad' => 'litros']);
+            foreach (['ingreso' => 20, 'consumo' => -20] as $tipo => $cantidad) {
+                InsumoMovimiento::create(['insumo_id' => $terminado->id, 'deposito_id' => $this->deposito->id, 'cantidad' => $cantidad, 'tipo' => $tipo]);
+            }
+
+            return [$tinta, $terminado];
+        });
+
+        $this->actingAs($admin)->get(route('sistema.dashboard'))->assertInertia(fn (Assert $page) => $page
+            ->where('avisosStock', 3)
+            ->where('reponer.productos', [['producto_id' => $this->producto->id, 'cajones' => 1200, 'minimo' => 1250, 'estado' => 'bajo']])
+            ->where('reponer.insumos.0.id', $terminado->id)->where('reponer.insumos.0.estado', 'sin_stock')
+            ->where('reponer.insumos.1.id', $tinta->id)->where('reponer.insumos.1.estado', 'bajo'));
+
+        // Al llegar al mínimo deja de avisar, y quien no ve el stock no recibe el número.
+        Sistema::Recyclamen->usar(fn () => StockMovimiento::create(['producto_id' => $this->producto->id, 'deposito_id' => $this->deposito->id, 'fecha_produccion' => '2026-12-10', 'cajones' => 50, 'tipo' => 'produccion']));
+        $this->actingAs($admin)->get(route('sistema.dashboard'))->assertInertia(fn (Assert $page) => $page->where('avisosStock', 2)->where('reponer.productos', []));
+        $this->actingAs($this->usuario(['dashboard' => 'ver']))->get(route('sistema.dashboard'))->assertInertia(fn (Assert $page) => $page->where('avisosStock', 0));
     }
 
     public function test_la_produccion_descuenta_los_insumos_por_pallet(): void
@@ -151,7 +187,7 @@ class RecyclamenTest extends TestCase
         // Si se corrige a 2 pallets, se recalcula; si se borra, vuelve todo.
         $registro = Sistema::Recyclamen->usar(fn () => StockMovimiento::firstOrFail());
         $this->actingAs($admin)->put(route('sistema.produccion.update', ['movimiento' => $registro->id]), [
-            'producto_id' => $this->producto->id, 'turno' => 'manana', 'cajones' => 0, 'unidades' => 7000,
+            'producto_id' => $this->producto->id, 'turno' => 'manana', 'pallets' => 2,
         ])->assertSessionHasNoErrors();
         $this->assertSame(-56.0, $saldo());
 

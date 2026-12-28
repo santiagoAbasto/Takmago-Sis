@@ -54,6 +54,8 @@ class ProductoController extends Controller
             'medida' => ['nullable', 'string', 'max:10'],
             'cajones_por_pallet' => ['nullable', 'integer', 'min:1', 'max:500'],
             'maples_por_cajon' => ['nullable', 'integer', 'min:1', 'max:500'],
+            // En bultos (cajones o paquetes): por debajo avisa que hay que reponer.
+            'stock_minimo' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'orden' => ['nullable', 'integer', 'min:0', 'max:999'],
             'activo' => ['boolean'],
         ]);

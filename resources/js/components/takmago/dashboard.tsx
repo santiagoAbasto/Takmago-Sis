@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Icono } from '@/components/takmago/icono';
 import type { NombreIcono } from '@/components/takmago/icono';
-import { Chip, Tarjeta } from '@/components/takmago/ui';
+import { Chip, Tarjeta, TarjetaTitulo } from '@/components/takmago/ui';
+import { cantidad, cantidadInsumo, enBultos, useSistema } from '@/lib/sistema';
 import type { Producto } from '@/lib/takmago';
 import { etiquetaProducto, fmt } from '@/lib/takmago';
 import { cn } from '@/lib/utils';
@@ -98,6 +99,107 @@ export function Aviso({
                 {cantidad}
             </span>
         </div>
+    );
+}
+
+type Estado = 'sin_stock' | 'bajo';
+/** Lo que hay que reponer (App\Support\Reposicion). Las cantidades de producto van en la unidad de conteo. */
+export type Reponer = {
+    insumos: {
+        id: number;
+        codigo: string;
+        nombre: string;
+        categoria: string;
+        unidad: string;
+        stock_minimo: number | null;
+        cantidad: number | null;
+        estado: Estado;
+    }[];
+    productos: {
+        producto_id: number;
+        cajones: number;
+        minimo: number;
+        estado: Estado;
+    }[];
+};
+
+/** Alarma de stock mínimo de los dos dashboards: insumos para pedir y productos para producir. */
+export function TarjetaReponer({
+    reponer,
+    productos,
+}: {
+    reponer: Reponer;
+    productos: Producto[];
+}) {
+    const sistema = useSistema();
+    const porId = new Map(productos.map((p) => [p.id, p]));
+
+    return (
+        <Tarjeta className="mt-6 p-6">
+            <TarjetaTitulo
+                sinRelleno
+                accionesArriba
+                titulo="Para reponer"
+                bajada="Insumos y productos sin stock o por debajo de su mínimo. Conviene pedirlos o producirlos antes del próximo turno."
+                acciones={
+                    <span className="flex gap-4 text-tinta-2">
+                        <Leyenda color="bg-amber-700" texto="Stock bajo" />
+                        <Leyenda color="bg-red-700" texto="Sin stock" />
+                    </span>
+                }
+            />
+            {reponer.insumos.length + reponer.productos.length ? (
+                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {reponer.productos.map((r) => {
+                        const p = porId.get(r.producto_id);
+                        // En bultos enteros, como se carga el mínimo: así se comparan de un vistazo.
+                        const enBulto = (n: number) =>
+                            cantidad(
+                                sistema,
+                                'bulto',
+                                Math.floor(enBultos(sistema, n, p)),
+                            );
+
+                        return (
+                            <Aviso
+                                key={`p${r.producto_id}`}
+                                rojo={r.estado === 'sin_stock'}
+                                sigla={p && etiquetaProducto(p)}
+                                nombre={p?.nombre}
+                                detalle={`Producto · mínimo ${enBulto(r.minimo)}`}
+                                cantidad={
+                                    r.cajones > 0
+                                        ? enBulto(r.cajones)
+                                        : 'Sin stock'
+                                }
+                            />
+                        );
+                    })}
+                    {reponer.insumos.map((i) => (
+                        <Aviso
+                            key={`i${i.id}`}
+                            rojo={i.estado === 'sin_stock'}
+                            sigla={i.codigo}
+                            nombre={i.nombre}
+                            detalle={`${i.categoria} · ${
+                                i.stock_minimo
+                                    ? `mínimo ${cantidadInsumo(i.stock_minimo, i.unidad)}`
+                                    : 'se terminó'
+                            }`}
+                            cantidad={
+                                i.cantidad !== null && i.cantidad > 0
+                                    ? cantidadInsumo(i.cantidad, i.unidad)
+                                    : 'Sin stock'
+                            }
+                        />
+                    ))}
+                </div>
+            ) : (
+                <p className="mt-4 text-[14px] text-tinta-2">
+                    No hay nada para reponer.
+                </p>
+            )}
+        </Tarjeta>
     );
 }
 
