@@ -144,8 +144,8 @@ class RecyclamenTest extends TestCase
         $id = StockMovimiento::query()->latest('id')->value('id');
 
         $html = $this->get(route('sistema.produccion.etiquetas', $id))->assertOk()
-            ->assertSeeInOrder(['14:35 hs · Tarde', '357', 'S52 · T', 'R17 Violeta', '28 paquetes', '3.500 unidades', 'Juan y Pedro', "Pallet {$id}-1", "Pallet {$id}-2"])
-            ->assertDontSee("{$id}-3")->getContent();
+            ->assertSeeInOrder(['14:35 hs · Tarde', '357', 'R17 Violeta', '28 paquetes', '3.500 unidades', 'Juan y Pedro', "Pallet {$id}-1", "Pallet {$id}-2"])
+            ->assertDontSee("{$id}-3")->assertDontSee('S52')->getContent();
         $this->assertDoesNotMatchRegularExpression('/2026|23\/12|dic/i', $html, 'la etiqueta llega al cliente: no lleva la fecha');
 
         // Sin un pallet completo no hay etiqueta, y otro sistema no la ve.

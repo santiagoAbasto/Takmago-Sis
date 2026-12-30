@@ -59,8 +59,8 @@ class PalletsTest extends TestCase
     {
         $m = $this->armar(2, 3);
         $this->get(route('sistema.produccion.etiquetas', $m))->assertOk()
-            ->assertSeeInOrder(['Avícola', '14:35 hs · Tarde', '364', 'S53 · T', 'Blanco 1', '24 cajones', '288 maples', 'Juan y Pedro', "Pallet {$m->id}-1", "Pallet {$m->id}-2"])
-            ->assertDontSee("{$m->id}-3")->assertDontSee('2026');
+            ->assertSeeInOrder(['Avícola', '14:35 hs · Tarde', '364', 'Blanco 1', '24 cajones', '288 maples', 'Juan y Pedro', "Pallet {$m->id}-1", "Pallet {$m->id}-2"])
+            ->assertDontSee("{$m->id}-3")->assertDontSee('2026')->assertDontSee('S53');
 
         $this->producto = Producto::create(['codigo' => 'SU', 'nombre' => 'Sucio', 'categoria' => 'descarte', 'maples_por_cajon' => 12]);
         $this->get(route('sistema.produccion.etiquetas', $this->armar(0, 30)))->assertNotFound();
@@ -71,28 +71,28 @@ class PalletsTest extends TestCase
         $m = $this->armar(1);
         $arma = fn () => Sistema::Avicola->usar(fn () => Etiqueta::armar($m->fresh(), 1, Sistema::Avicola, Etiqueta::config()));
 
-        // De entrada: el QR lleva todo menos la fecha, y la barra el código de día con el número de pallet.
-        $this->assertSame("Takmago Avicola | Blanco 1 | Dia 364 | Semana 53 | 14:35 hs | Turno Tarde | 1 pallet, 24 cajones, 288 maples | Armo Juan y Pedro | Pallet {$m->id}-1", $arma()['qr']);
+        // De entrada: el QR lleva todo menos la fecha y la semana, y la barra el código de día con el número de pallet.
+        $this->assertSame("Takmago Avicola | Blanco 1 | Dia 364 | 14:35 hs | Turno Tarde | 1 pallet, 24 cajones, 288 maples | Armo Juan y Pedro | Pallet {$m->id}-1", $arma()['qr']);
         $this->assertSame("364-{$m->id}-1", $arma()['barras']);
 
-        $config = ['etiqueta' => ['dia', 'texto', 'fecha', 'vencimiento'], 'qr' => ['vencimiento'], 'texto' => 'LÍNEA 2', 'barras' => 'pallet', 'con_qr' => true];
+        $config = ['etiqueta' => ['dia', 'semana', 'letra', 'texto', 'fecha', 'vencimiento'], 'qr' => ['semana', 'vencimiento'], 'texto' => 'LÍNEA 2', 'barras' => 'pallet', 'con_qr' => true];
         $this->put(route('sistema.config.etiqueta.update'), $config)->assertSessionHasNoErrors();
-        $this->assertSame("Takmago Avicola | Blanco 1 | Vence 03/01/2027 | Pallet {$m->id}-1", $arma()['qr']);
+        $this->assertSame("Takmago Avicola | Blanco 1 | Semana 53 | Vence 03/01/2027 | Pallet {$m->id}-1", $arma()['qr']);
         $this->assertSame("{$m->id}-1", $arma()['barras']);
-        $this->get(route('sistema.produccion.etiquetas', $m))->assertSeeInOrder(['364', 'LÍNEA 2', 'Fecha: 30/12/2026', 'Vence: 03/01/2027'])
-            ->assertDontSee('S53')->assertDontSee('Armó')->assertDontSee('24 cajones');
+        $this->get(route('sistema.produccion.etiquetas', $m))->assertSeeInOrder(['364', 'S53 · T · LÍNEA 2', 'Fecha: 30/12/2026', 'Vence: 03/01/2027'])
+            ->assertDontSee('Armó')->assertDontSee('24 cajones');
 
         // La vista previa usa lo que hay en pantalla, sin guardar ni imprimir.
         $this->get(route('sistema.config.etiqueta.muestra', [...$config, 'texto' => 'PRUEBA', 'con_qr' => 0]))->assertOk()
             ->assertSee('PRUEBA')->assertDontSee('print()', false)->assertDontSee('Al escanear el QR');
-        $this->assertSame('LÍNEA 2', $arma()['grandes'][1]['texto']);
+        $this->assertSame('S53 · T · LÍNEA 2', $arma()['grandes'][1]['texto']);
 
         $this->actingAs($this->usuario(['productos' => 'ver']))->get(route('sistema.config.etiqueta.edit'))->assertOk();
         $this->put(route('sistema.config.etiqueta.update'), $config)->assertForbidden();
 
         // Recyclamen sigue con la suya, y el maple no tiene vencimiento para elegir.
         $this->assertSame(Etiqueta::INICIAL, Sistema::Recyclamen->usar(fn () => Etiqueta::config()));
-        $this->actingAs($this->admin)->put(route('sistema.config.etiqueta.update', ['sistema' => 'recyclamen']), $config)->assertSessionHasErrors('etiqueta.3');
+        $this->actingAs($this->admin)->put(route('sistema.config.etiqueta.update', ['sistema' => 'recyclamen']), $config)->assertSessionHasErrors('etiqueta.5');
     }
 
     public function test_lee_el_qr_la_barra_y_un_lector_con_otro_teclado(): void

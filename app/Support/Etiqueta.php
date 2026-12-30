@@ -34,10 +34,10 @@ final class Etiqueta
 
     public const BARRAS = ['dia_pallet' => 'Día y número de pallet (364-285-1)', 'pallet' => 'Solo el número de pallet (285-1)', 'no' => 'Sin código de barras'];
 
-    /** La fecha y el vencimiento arrancan apagados: la etiqueta llega al cliente, que no tiene que ver la fecha (reunión del 23/12). */
+    /** La fecha, el vencimiento y la semana arrancan apagados: la etiqueta llega al cliente, que no tiene que ver de cuándo es (23 y 30/12). */
     public const INICIAL = [
-        'etiqueta' => ['dia', 'semana', 'letra', 'texto', 'hora', 'turno', 'cantidad', 'armado_por'],
-        'qr' => ['dia', 'semana', 'texto', 'hora', 'turno', 'cantidad', 'armado_por'],
+        'etiqueta' => ['dia', 'texto', 'hora', 'turno', 'cantidad', 'armado_por'],
+        'qr' => ['dia', 'texto', 'hora', 'turno', 'cantidad', 'armado_por'],
         'texto' => '',
         'barras' => 'dia_pallet',
         'con_qr' => true,
