@@ -1,4 +1,11 @@
-import { EyeOff, Printer, RefreshCw, X } from 'lucide-react';
+import {
+    Camera,
+    EyeOff,
+    Printer,
+    RefreshCw,
+    ScanBarcode,
+    X,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 type Trazo = { d: string; w: number; sinCap?: boolean };
@@ -185,6 +192,8 @@ const FIGMA = {
 const EXTRA = {
     'ojo-cerrado': EyeOff,
     imprimir: Printer,
+    escanear: ScanBarcode,
+    camara: Camera,
     recargar: RefreshCw,
     cerrar: X,
 } satisfies Record<string, LucideIcon>;

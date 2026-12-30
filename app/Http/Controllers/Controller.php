@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 abstract class Controller
 {
     /** Tablas con columna `sistema` (modelos con DelSistema): las reglas exists/unique se limitan al sistema actual. */
-    private const DEL_SISTEMA = ['productos', 'clientes', 'depositos', 'insumos', 'pedidos', 'pedido_items', 'hojas_ruta', 'stock_movimientos', 'insumo_movimientos'];
+    private const DEL_SISTEMA = ['productos', 'clientes', 'depositos', 'insumos', 'pedidos', 'pedido_items', 'hojas_ruta', 'stock_movimientos', 'insumo_movimientos', 'pallet_salidas'];
 
     protected function sistema(): Sistema
     {

@@ -39,6 +39,7 @@ import {
     useSistema,
 } from '@/lib/sistema';
 import { cn } from '@/lib/utils';
+import escaneo from '@/routes/sistema/escaneo';
 import pedidos from '@/routes/sistema/pedidos';
 
 /**
@@ -64,6 +65,8 @@ type Pedido = {
     lugar_entrega: string | null;
     observaciones: string | null;
     items: Item[];
+    /** Los que se escanearon para este pedido. */
+    pallets: { id: number; codigo: string; cajones: number }[];
     creador: { name: string } | null;
     /** Cancelaciones, con quién y por qué (el más nuevo primero). */
     historial: {
@@ -148,6 +151,10 @@ function Formulario(props: Props) {
         auth.user.deposito_id ??
         depositos.find((d) => d.tipo === 'productivo')?.id ??
         depositos[0]?.id;
+    const puedeEscanear =
+        auth.user.permisos.escaneo === 'editar' &&
+        !salio &&
+        pedido?.estado !== 'cancelado';
     const [borrar, setBorrar] = useState(false);
     // Fila agregada con «Agregar producto»: su selector se abre solo.
     const [nueva, setNueva] = useState<number | null>(null);
@@ -886,6 +893,56 @@ function Formulario(props: Props) {
                                 : `${plural(totalPartes.pallets, 'pallet', 'pallets')} y ${cantidad(sistema, 'bulto', totalPartes.bultos)} · ${cantidad(sistema, 'unidad', totalPartes.unidades)}`}
                         </span>
                     </div>
+                    {(puedeEscanear || !!pedido?.pallets.length) && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-linea-suave px-4 py-4 text-[14px] leading-5 sm:px-6">
+                            <p className="min-w-0 flex-1 text-grafito">
+                                {pedido?.pallets.length ? (
+                                    <>
+                                        <b className="text-tinta">
+                                            {plural(
+                                                pedido.pallets.length,
+                                                'pallet escaneado',
+                                                'pallets escaneados',
+                                            )}
+                                            :
+                                        </b>{' '}
+                                        {pedido.pallets
+                                            .map((p) => p.codigo)
+                                            .join(', ')}
+                                    </>
+                                ) : pedido ? (
+                                    'Al armarlo, escaneá la etiqueta de cada pallet: queda anotado cuál se llevó.'
+                                ) : (
+                                    'Después de crear el pedido vas a poder escanear los pallets que se lleva.'
+                                )}
+                            </p>
+                            {pedido && puedeEscanear && (
+                                <Boton
+                                    variante="secundario"
+                                    icono="escanear"
+                                    // Con cambios sin guardar no: al salir de la pantalla se perderían.
+                                    {...(form.isDirty
+                                        ? {
+                                              disabled: true,
+                                              title: 'Primero guardá los cambios del pedido',
+                                              className: 'opacity-50',
+                                          }
+                                        : {
+                                              href: escaneo.index.url(
+                                                  {},
+                                                  {
+                                                      query: {
+                                                          pedido: pedido.id,
+                                                      },
+                                                  },
+                                              ),
+                                          })}
+                                >
+                                    Escanear pallets
+                                </Boton>
+                            )}
+                        </div>
+                    )}
                 </Tarjeta>
 
                 <div className="space-y-6">

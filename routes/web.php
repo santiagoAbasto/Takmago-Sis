@@ -46,6 +46,7 @@ Route::middleware('auth')->group(function () {
                 Route::post('produccion', [Sistema\ProduccionController::class, 'store'])->name('produccion.store');
                 Route::get('produccion/historial', [Sistema\ProduccionController::class, 'index'])->name('produccion.index');
                 Route::get('produccion/historial/exportar', [Sistema\ProduccionController::class, 'export'])->name('produccion.export');
+                Route::get('produccion/{movimiento}/etiquetas', [Sistema\ProduccionController::class, 'etiquetas'])->name('produccion.etiquetas');
                 Route::put('produccion/{movimiento}', [Sistema\ProduccionController::class, 'update'])->name('produccion.update');
                 Route::delete('produccion/{movimiento}', [Sistema\ProduccionController::class, 'destroy'])->name('produccion.destroy');
             });
@@ -59,6 +60,13 @@ Route::middleware('auth')->group(function () {
             Route::middleware('permiso:stock')->group(function () {
                 Route::get('stock', [Sistema\StockController::class, 'index'])->name('stock.index');
                 Route::get('stock/insumos', [Sistema\StockController::class, 'insumos'])->name('stock.insumos');
+            });
+
+            Route::middleware('permiso:escaneo')->group(function () {
+                Route::get('escanear', [Sistema\EscaneoController::class, 'index'])->name('escaneo.index');
+                Route::post('escanear/pedido', [Sistema\EscaneoController::class, 'pedidoStore'])->name('escaneo.pedido');
+                Route::post('escanear/stock', [Sistema\EscaneoController::class, 'stockStore'])->middleware('permiso:ajustes')->name('escaneo.stock');
+                Route::delete('escanear/{salida}', [Sistema\EscaneoController::class, 'destroy'])->name('escaneo.destroy');
             });
 
             // Corregir el stock a mano pide un permiso aparte del de verlo.
@@ -76,6 +84,13 @@ Route::middleware('auth')->group(function () {
 
             Route::prefix('configuracion')->name('config.')->group(function () {
                 Route::get('/', Config\ConfiguracionController::class)->name('index');
+
+                // La configura quien edita los productos.
+                Route::middleware('permiso:productos')->group(function () {
+                    Route::get('etiqueta', [Config\EtiquetaController::class, 'edit'])->name('etiqueta.edit');
+                    Route::put('etiqueta', [Config\EtiquetaController::class, 'update'])->name('etiqueta.update');
+                    Route::get('etiqueta/muestra', [Config\EtiquetaController::class, 'muestra'])->name('etiqueta.muestra');
+                });
 
                 foreach ([
                     'usuarios' => [Config\UsuarioController::class, 'usuario'],

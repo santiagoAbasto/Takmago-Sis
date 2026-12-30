@@ -1,9 +1,11 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
 import { Icono } from '@/components/takmago/icono';
 import {
+    Boton,
     Chip,
     Contador,
     Encabezado,
+    INPUT,
     SelectFiltro,
     Solapas,
     Tarjeta,
@@ -77,7 +79,10 @@ export default function ProduccionCreate({
     defaults,
     historial,
 }: Props) {
-    const { auth } = usePage().props;
+    const {
+        props: { auth },
+        flash: { etiquetas },
+    } = usePage();
     const sistema = useSistema();
     // Se carga en pallets y bultos en los dos sistemas; Recyclamen guarda el total en unidades y las muestra como aclaración.
     const porUnidad = sistema.unidades.cuenta === 'unidad';
@@ -87,6 +92,7 @@ export default function ProduccionCreate({
         turno: defaults.turno,
         cajones: 0,
         pallets: 0,
+        armado_por: '',
     });
     const grupos = porUnidad
         ? sistema.medidas.map((m) => ({
@@ -262,6 +268,53 @@ export default function ProduccionCreate({
                         />
                     </Tarjeta>
                 </div>
+                <Tarjeta className="space-y-5 p-4 sm:p-6">
+                    <TarjetaTitulo
+                        sinRelleno
+                        titulo="3. ¿Quién armó el pallet?"
+                        bajada="Sale en la etiqueta. Si fueron dos, poné los dos nombres."
+                    />
+                    <input
+                        aria-label="Quién armó el pallet"
+                        value={data.armado_por}
+                        maxLength={60}
+                        placeholder="Ej.: Juan y Pedro"
+                        onChange={(e) => setData('armado_por', e.target.value)}
+                        className={cn(INPUT, 'sm:max-w-[420px]')}
+                    />
+                    {errors.armado_por && (
+                        <p className="text-[13px] text-red-700">
+                            {errors.armado_por}
+                        </p>
+                    )}
+                </Tarjeta>
+                {etiquetas && (
+                    <div
+                        role="status"
+                        className="flex flex-col gap-3 rounded-[10px] bg-verde-50 p-4 ring-1 ring-verde ring-inset sm:flex-row sm:items-center sm:justify-between"
+                    >
+                        <p className="text-[15px] leading-5 text-tinta">
+                            {etiquetas.pallets === 1
+                                ? 'Quedó registrado 1 pallet. Imprimí su etiqueta y pegala.'
+                                : `Quedaron registrados ${fmt(etiquetas.pallets)} pallets. Imprimí las etiquetas y pegá una en cada uno.`}
+                        </p>
+                        <Boton
+                            icono="imprimir"
+                            onClick={() =>
+                                window.open(
+                                    produccion.etiquetas.url({
+                                        movimiento: etiquetas.movimiento,
+                                    }),
+                                    '_blank',
+                                )
+                            }
+                        >
+                            {etiquetas.pallets === 1
+                                ? 'Imprimir etiqueta'
+                                : `Imprimir ${fmt(etiquetas.pallets)} etiquetas`}
+                        </Boton>
+                    </div>
+                )}
                 {total > 0 && (
                     <p
                         aria-live="polite"

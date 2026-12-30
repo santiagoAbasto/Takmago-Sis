@@ -27,7 +27,8 @@ export default function ConfigIndex({ resumen: r }: { resumen: Resumen }) {
         icono: NombreIcono;
         detalle: string;
         texto: string;
-        nuevo: string;
+        /** Sin esto, la tarjeta no ofrece dar de alta. */
+        nuevo?: string;
         url: string;
     }[] = [
         {
@@ -62,6 +63,14 @@ export default function ConfigIndex({ resumen: r }: { resumen: Resumen }) {
                 : 'Tipos de huevo que se registran en stock y pedidos.',
             nuevo: 'Nuevo producto',
             url: config.productos.index.url(),
+        },
+        {
+            clave: 'productos',
+            titulo: 'Etiqueta',
+            icono: 'imprimir',
+            detalle: 'Una por pallet · 10 × 15 cm',
+            texto: 'Qué se imprime en la etiqueta del pallet y qué llevan el QR y la barra.',
+            url: config.etiqueta.edit.url(),
         },
         {
             clave: 'clientes',
@@ -109,7 +118,7 @@ export default function ConfigIndex({ resumen: r }: { resumen: Resumen }) {
                             'ninguno',
                     )
                     .map((s) => (
-                        <Tarjeta key={s.clave}>
+                        <Tarjeta key={s.titulo}>
                             <div className="border-b border-linea-suave px-6 pt-6 pb-5">
                                 <div className="flex items-center gap-3">
                                     <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-verde-50 text-verde">
@@ -129,7 +138,8 @@ export default function ConfigIndex({ resumen: r }: { resumen: Resumen }) {
                                 </p>
                             </div>
                             <div className="flex items-center justify-between border-t border-linea-suave px-6 pt-4 pb-5">
-                                {auth.user.permisos[s.clave] === 'editar' ? (
+                                {s.nuevo &&
+                                auth.user.permisos[s.clave] === 'editar' ? (
                                     <Boton
                                         variante="secundario"
                                         icono="plus"

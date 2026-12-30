@@ -226,6 +226,12 @@ function menu(): { principal: ItemMenu[]; configuracion: ItemMenu[] } {
                 activo: rutas.stock.index.url(),
             },
             {
+                label: 'Escanear pallets',
+                icono: 'escanear',
+                href: rutas.escaneo.index.url(),
+                seccion: 'escaneo',
+            },
+            {
                 label: 'Ajustes de stock',
                 icono: 'editar',
                 href: rutas.ajustes.index.url(),
@@ -255,6 +261,12 @@ function menu(): { principal: ItemMenu[]; configuracion: ItemMenu[] } {
                 label: 'Productos',
                 icono: 'productos',
                 href: rutas.config.productos.index.url(),
+                seccion: 'productos',
+            },
+            {
+                label: 'Etiqueta',
+                icono: 'imprimir',
+                href: rutas.config.etiqueta.edit.url(),
                 seccion: 'productos',
             },
             {

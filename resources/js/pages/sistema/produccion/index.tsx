@@ -54,6 +54,11 @@ type Registro = {
     deposito_id: number;
     turno: Turno;
     cajones: number;
+    armado_por: string | null;
+    /** Cuántas etiquetas tiene: una por pallet completo. */
+    etiquetas: number;
+    /** Cómo se lee el día en la etiqueta: número de día del año. */
+    codigo_dia: string;
     created_at: string;
     user: { id: number; name: string } | null;
     deposito: { id: number; nombre: string };
@@ -104,6 +109,7 @@ function Editar({
         producto_id: registro.producto_id,
         deposito_id: registro.deposito_id,
         turno: registro.turno,
+        armado_por: registro.armado_por ?? '',
         pallets: porUnidad ? partes.pallets : 0,
         cajones: porUnidad ? partes.bultos : registro.cajones,
         // Solo las tienen los registros de cuando se cargaban unidades sueltas: se conservan o se bajan.
@@ -199,6 +205,14 @@ function Editar({
                     </Lista>
                 </Campo>
             </div>
+            <Campo label="Quién armó el pallet" error={errors.armado_por}>
+                <input
+                    value={data.armado_por}
+                    maxLength={60}
+                    onChange={(e) => setData('armado_por', e.target.value)}
+                    className={INPUT}
+                />
+            </Campo>
             {porUnidad ? (
                 <div>
                     <div
@@ -383,6 +397,7 @@ export default function ProduccionIndex({
                                         </span>
                                         <span className="mt-0.5 block text-[12px] leading-4 text-tinta-2">
                                             {hora(r.created_at)} hs
+                                            {` · día ${r.codigo_dia}`}
                                         </span>
                                     </Td>
                                     {!porUnidad && (
@@ -458,24 +473,46 @@ export default function ProduccionIndex({
                                         {fmt(r.cajones)}
                                     </Td>
                                     <Td className="pr-5 text-right whitespace-nowrap">
-                                        {editable && (
-                                            <span className="inline-flex items-center gap-4">
+                                        <span className="inline-flex items-center gap-4">
+                                            {r.etiquetas > 0 && (
                                                 <BotonIcono
-                                                    icono="editar"
-                                                    label="Editar registro"
+                                                    icono="imprimir"
+                                                    label="Imprimir etiquetas"
                                                     onClick={() =>
-                                                        setEditando(r)
+                                                        window.open(
+                                                            produccion.etiquetas.url(
+                                                                {
+                                                                    movimiento:
+                                                                        r.id,
+                                                                },
+                                                            ),
+                                                            '_blank',
+                                                        )
                                                     }
                                                     className={ACCION}
                                                 />
-                                                <BotonIcono
-                                                    icono="papelera"
-                                                    label="Eliminar registro"
-                                                    onClick={() => setBorrar(r)}
-                                                    className={ACCION}
-                                                />
-                                            </span>
-                                        )}
+                                            )}
+                                            {editable && (
+                                                <>
+                                                    <BotonIcono
+                                                        icono="editar"
+                                                        label="Editar registro"
+                                                        onClick={() =>
+                                                            setEditando(r)
+                                                        }
+                                                        className={ACCION}
+                                                    />
+                                                    <BotonIcono
+                                                        icono="papelera"
+                                                        label="Eliminar registro"
+                                                        onClick={() =>
+                                                            setBorrar(r)
+                                                        }
+                                                        className={ACCION}
+                                                    />
+                                                </>
+                                            )}
+                                        </span>
                                     </Td>
                                 </tr>
                             );

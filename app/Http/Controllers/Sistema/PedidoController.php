@@ -7,6 +7,7 @@ use App\Models\Cliente;
 use App\Models\Pedido;
 use App\Models\PedidoItem;
 use App\Models\Producto;
+use App\Support\Pallets;
 use App\Support\Stock;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -94,7 +95,7 @@ class PedidoController extends Controller
 
     public function edit(Pedido $pedido): Response
     {
-        return $this->form($pedido->load(['items', 'creador:id,name', 'historial.user:id,name']));
+        return $this->form($pedido->load(['items', 'creador:id,name', 'historial.user:id,name', 'pallets']));
     }
 
     public function store(Request $request): RedirectResponse
@@ -178,6 +179,8 @@ class PedidoController extends Controller
         }
 
         DB::transaction(function () use ($pedido, $data, $request, $salio, $cancela) {
+            // Mientras se guarda, nadie le escanea un pallet.
+            Pedido::query()->lockForUpdate()->find($pedido->id);
             $pedido->fill(collect($data)->except(['items', 'motivo'])->all())->save();
 
             if (! $salio) {
@@ -188,6 +191,7 @@ class PedidoController extends Controller
             if ($cancela) {
                 $pedido->anular('cancelado', $data['motivo'], $request->user()->id);
             } else {
+                Pallets::exigirEscaneado($pedido);
                 $pedido->syncStock($request->user()->id);
             }
         });

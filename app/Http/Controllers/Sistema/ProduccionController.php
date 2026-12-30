@@ -7,7 +7,9 @@ use App\Models\Deposito;
 use App\Models\InsumoMovimiento;
 use App\Models\Producto;
 use App\Models\StockMovimiento;
+use App\Support\Etiqueta;
 use App\Support\Stock;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,19 +43,27 @@ class ProduccionController extends Controller
     {
         $data = $this->validar($request);
 
-        DB::transaction(function () use ($data, $request) {
+        $movimiento = DB::transaction(function () use ($data, $request) {
             $movimiento = StockMovimiento::create([
                 'producto_id' => $data['producto_id'],
                 'deposito_id' => $data['deposito_id'],
                 'turno' => $data['turno'],
+                'armado_por' => $data['armado_por'] ?? null,
                 'fecha_produccion' => Carbon::today(),
                 'cajones' => $data['cajones'],
+                'por_pallet' => $data['por_pallet'],
                 'tipo' => 'produccion',
                 'user_id' => $request->user()->id,
             ]);
             $this->consumir($movimiento);
+
+            return $movimiento;
         });
         $this->toast('Producción registrada.');
+
+        if ($pallets = $movimiento->pallets()) {
+            Inertia::flash('etiquetas', ['movimiento' => $movimiento->id, 'pallets' => $pallets]);
+        }
 
         return back();
     }
@@ -65,8 +75,8 @@ class ProduccionController extends Controller
 
         return Inertia::render('sistema/produccion/index', [
             'filtros' => $f,
-            'registros' => (clone $consulta)->with(['user:id,name', 'deposito:id,nombre'])
-                ->latest()->paginate(15)->withQueryString(),
+            'registros' => (clone $consulta)->with(['user:id,name', 'deposito:id,nombre', 'producto'])
+                ->latest()->paginate(15)->withQueryString()->through(fn (StockMovimiento $r) => $r->append('codigo_dia')->setAttribute('etiquetas', $r->pallets())->makeHidden('producto')),
             'totales' => (clone $consulta)->selectRaw('producto_id, SUM(cajones) as cajones')->groupBy('producto_id')->get(),
             'productos' => $this->productos(),
             'depositos' => $this->depositos(),
@@ -79,11 +89,18 @@ class ProduccionController extends Controller
         $data = $this->validar($request, $movimiento);
 
         DB::transaction(function () use ($movimiento, $data) {
+            if ([$movimiento->producto_id, $movimiento->deposito_id, $movimiento->cajones] === [(int) $data['producto_id'], (int) $data['deposito_id'], $data['cajones']]) {
+                $movimiento->update(collect($data)->only(['turno', 'armado_por'])->all());
+
+                return;
+            }
+
+            $this->exigirSinEscanear($movimiento);
             // Lo que se le quita a este registro tiene que seguir en el depósito: si ya salió en pedidos, no se puede.
             $antes = $movimiento->producto_id.'-'.$movimiento->deposito_id;
             $despues = $data['producto_id'].'-'.$data['deposito_id'];
             Stock::exigir([$antes => $movimiento->cajones - ($antes === $despues ? $data['cajones'] : 0)], 'cajones', 'Ese cambio deja el stock en negativo: parte de esta producción ya salió.');
-            $movimiento->update(collect($data)->only(['producto_id', 'deposito_id', 'turno', 'cajones'])->all());
+            $movimiento->update(collect($data)->only(['producto_id', 'deposito_id', 'turno', 'armado_por', 'cajones', 'por_pallet'])->all());
             // Los insumos que consumió se recalculan con el producto y la cantidad nuevos.
             InsumoMovimiento::query()->where('stock_movimiento_id', $movimiento->id)->delete();
             $this->consumir($movimiento);
@@ -99,6 +116,7 @@ class ProduccionController extends Controller
 
         try {
             DB::transaction(function () use ($movimiento) {
+                $this->exigirSinEscanear($movimiento);
                 Stock::exigir([$movimiento->producto_id.'-'.$movimiento->deposito_id => $movimiento->cajones], 'cajones', 'No se puede borrar: parte de esta producción ya salió.');
                 // Lo que consumió de insumos vuelve al stock.
                 InsumoMovimiento::query()->where('stock_movimiento_id', $movimiento->id)->delete();
@@ -113,6 +131,18 @@ class ProduccionController extends Controller
         $this->toast('Registro eliminado.');
 
         return back();
+    }
+
+    /** Una etiqueta por pallet completo, lista para imprimir desde el navegador. */
+    public function etiquetas(StockMovimiento $movimiento): View
+    {
+        abort_unless($movimiento->pallets() > 0, 404);
+        $config = Etiqueta::config();
+
+        return view('etiquetas', [
+            'sistema' => $this->sistema()->nombre(),
+            'etiquetas' => array_map(fn (int $n) => Etiqueta::armar($movimiento, $n, $this->sistema(), $config), range(1, $movimiento->pallets())),
+        ]);
     }
 
     public function export(Request $request): StreamedResponse
@@ -157,6 +187,17 @@ class ProduccionController extends Controller
         }
     }
 
+    /** Un pallet escaneado ya está en un pedido o fuera del stock: su producción no puede cambiar de producto, depósito ni cantidad. */
+    private function exigirSinEscanear(StockMovimiento $movimiento): void
+    {
+        // El mismo bloqueo que toma quien escanea.
+        Producto::query()->lockForUpdate()->find($movimiento->producto_id);
+
+        if ($movimiento->salidas()->exists()) {
+            throw ValidationException::withMessages(['cajones' => 'Ya se escanearon pallets de este registro: solo podés cambiar el turno y quién lo armó. Para lo demás, primero quitá esos pallets en «Escanear».']);
+        }
+    }
+
     /** @return array<string, mixed> */
     private function validar(Request $request, ?StockMovimiento $movimiento = null): array
     {
@@ -174,6 +215,8 @@ class ProduccionController extends Controller
             'producto_id' => ['required', $this->activo('productos', $movimiento?->producto_id)],
             'deposito_id' => ['required', $this->activo('depositos', $movimiento?->deposito_id)],
             'turno' => ['required', Rule::in(array_keys($this->sistema()->turnos()))],
+            // Más largo no entra en la etiqueta.
+            'armado_por' => ['nullable', 'string', 'max:60'],
             'pallets' => ['nullable', 'integer', 'min:0', 'max:1000'],
             // Bultos: cajones (Avícola) o paquetes (Recyclamen).
             'cajones' => ['nullable', 'integer', 'min:0', 'max:100000'],
@@ -183,7 +226,9 @@ class ProduccionController extends Controller
         // Todo se suma en la unidad de conteo con las medidas del producto (Configuración → Productos):
         // 2 pallets + 8 cajones = 2 × cajones por pallet + 8; en Recyclamen, 1 pallet + 3 paquetes = 1 × 28 × 125 + 3 × 125.
         // Si el pallet pasa a ser de 4.000 o 5.000, se cambia ahí.
-        $data['cajones'] = Producto::query()->whereKey($data['producto_id'])->firstOrFail()->cantidad((int) ($data['pallets'] ?? 0), (int) ($data['cajones'] ?? 0), (int) ($data['unidades'] ?? 0));
+        $producto = Producto::query()->whereKey($data['producto_id'])->firstOrFail();
+        $data['cajones'] = $producto->cantidad((int) ($data['pallets'] ?? 0), (int) ($data['cajones'] ?? 0), (int) ($data['unidades'] ?? 0));
+        $data['por_pallet'] = $producto->cantidad(1, 0);
 
         if ($data['cajones'] < 1) {
             throw ValidationException::withMessages(['cajones' => 'Cargá cuántos pallets o '.$this->sistema()->unidades()['bulto'][1].' armaste.']);

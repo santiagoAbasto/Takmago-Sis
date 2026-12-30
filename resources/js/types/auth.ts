@@ -7,6 +7,7 @@ export type SeccionPermiso =
     | 'produccion'
     | 'ingreso_insumos'
     | 'stock'
+    | 'escaneo'
     | 'ajustes'
     | 'reporte'
     | 'usuarios'

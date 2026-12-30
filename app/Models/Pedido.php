@@ -115,6 +115,16 @@ class Pedido extends Model
     }
 
     /**
+     * Pallets escaneados para este pedido.
+     *
+     * @return HasMany<PalletSalida, $this>
+     */
+    public function pallets(): HasMany
+    {
+        return $this->hasMany(PalletSalida::class);
+    }
+
+    /**
      * Cancelaciones y eliminación, con quién y por qué (el más nuevo primero).
      *
      * @return HasMany<PedidoHistorial, $this>
@@ -131,6 +141,8 @@ class Pedido extends Model
     public function anular(string $accion, string $motivo, ?int $userId): void
     {
         $this->fill(['estado' => 'cancelado', 'hoja_ruta_id' => null, 'orden_ruta' => null])->save();
+        // Los pallets que se le habían escaneado vuelven a estar en el depósito.
+        $this->pallets()->delete();
         $this->syncStock($userId);
         $this->historial()->create(['user_id' => $userId, 'accion' => $accion, 'motivo' => $motivo]);
     }

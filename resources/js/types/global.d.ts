@@ -1,5 +1,6 @@
 import type { Sistema } from '@/lib/sistema';
 import type { Auth } from '@/types/auth';
+import type { FlashToast } from '@/types/ui';
 
 declare module 'react' {
     interface InputHTMLAttributes<T> {
@@ -18,6 +19,11 @@ declare module '@inertiajs/core' {
             /** Alarma de stock mínimo: cuántos productos e insumos hay que reponer. */
             avisosStock: number;
             [key: string]: unknown;
+        };
+        flashDataType: {
+            toast?: FlashToast;
+            /** Producción recién registrada que tiene etiquetas para imprimir. */
+            etiquetas?: { movimiento: number; pallets: number };
         };
     }
 }
